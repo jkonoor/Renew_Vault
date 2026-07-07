@@ -3,7 +3,7 @@ app_title = "Renew Vault"
 app_publisher = "Joshy Sunny"
 app_description = "An app to manage renewals expiry tracking of services, contracts, subscriptions etc"
 app_email = "jkonoor.official@gmail.com"
-app_license = "mit"
+app_license = "agpl-3.0"
 
 # Apps
 # ------------------
