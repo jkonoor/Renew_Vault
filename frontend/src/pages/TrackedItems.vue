@@ -1,0 +1,42 @@
+<script setup>
+import { createListResource, ListView } from "frappe-ui";
+
+const STATUS_THEME = {
+	Active: "green",
+	"Expiring Soon": "orange",
+	Expired: "red",
+};
+
+const columns = [
+	{ label: "Title", key: "title", width: 2 },
+	{ label: "Expiry Date", key: "expiry_date" },
+	{ label: "Status", key: "status" },
+];
+
+const items = createListResource({
+	doctype: "Tracked Item",
+	fields: ["name", "title", "expiry_date", "status"],
+	orderBy: "expiry_date asc",
+	pageLength: 100,
+	auto: true,
+});
+</script>
+
+<template>
+	<div class="p-6">
+		<h1 class="mb-4 text-xl font-semibold text-ink-gray-9">Tracked Items</h1>
+		<ListView
+			class="h-[calc(100vh-8rem)]"
+			:columns="columns"
+			:rows="items.data || []"
+			row-key="name"
+		>
+			<template #cell="{ item, column }">
+				<Badge v-if="column.key === 'status'" :theme="STATUS_THEME[item] || 'gray'">{{
+					item
+				}}</Badge>
+				<span v-else class="text-ink-gray-7">{{ item }}</span>
+			</template>
+		</ListView>
+	</div>
+</template>

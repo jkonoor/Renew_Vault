@@ -1,0 +1,18 @@
+# RenewVault — Progress
+
+Phased tracer-bullet build. Roadmap: `docs/implementation-plan.md`. Reconcile the
+phase's spec + tick its box after each phase (per CLAUDE.md).
+
+| Phase | Spec | Status |
+|---|---|---|
+| 1 — Tracer bullet (Tracked Item + status + SPA list) | `specs/01_tracer_bullet_tracked_item.md` | ☑ Done |
+| 2 — Full item + masters + CRUD UI | `specs/02_full_item_masters_crud.md` | ☐ Not started |
+| 3 — Reminders + escalation (daily job) | `specs/03_reminders_escalation.md` | ☐ Not started |
+| 4 — Renewals + actions + dashboard | `specs/04_renewals_actions_dashboard.md` | ☐ Not started |
+| 5 — RBAC + polish + tests | `specs/05_rbac_polish_tests.md` | ☐ Not started |
+
+## Log
+- 2026-07-07 — Plan/architecture written; roadmap split into 5 phases; specs 01–05 drafted.
+- 2026-07-07 — Phase 1 done: Tracked Item DocType + `status.compute_status` helper +
+  `validate()` wiring; frappe-ui SPA at `/renew_vault` (createListResource → ListView
+  with status Badge). Helper self-check + 2 controller tests pass.
