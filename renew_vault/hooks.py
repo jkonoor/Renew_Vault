@@ -256,3 +256,9 @@ app_license = "agpl-3.0"
 # List of apps whose translatable strings should be excluded from this app's translations.
 # ignore_translatable_strings_from = []
 
+
+# Website
+# -------
+website_route_rules = [
+	{"from_route": "/renew_vault/<path:app_path>", "to_route": "renew_vault"},
+]

@@ -1,0 +1,26 @@
+from datetime import date, timedelta
+
+ACTIVE = "Active"
+EXPIRING_SOON = "Expiring Soon"
+EXPIRED = "Expired"
+
+
+def _as_date(value) -> date:
+	return value if isinstance(value, date) else date.fromisoformat(str(value))
+
+
+def compute_status(expiry_date, today, expiring_soon_days: int = 30) -> str:
+	expiry_date, today = _as_date(expiry_date), _as_date(today)
+	if expiry_date < today:
+		return EXPIRED
+	if expiry_date <= today + timedelta(days=expiring_soon_days):
+		return EXPIRING_SOON
+	return ACTIVE
+
+
+if __name__ == "__main__":
+	today = date(2026, 7, 7)
+	assert compute_status(today - timedelta(days=1), today) == EXPIRED
+	assert compute_status(today + timedelta(days=7), today) == EXPIRING_SOON
+	assert compute_status(today + timedelta(days=60), today) == ACTIVE
+	print("status.py self-check passed")
