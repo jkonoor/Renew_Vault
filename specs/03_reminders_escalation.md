@@ -1,0 +1,70 @@
+# Phase 3: Reminders + Escalation Engine
+
+Date: 2026-07-07
+Status: **Draft**
+
+## Goal
+
+Make RenewVault act on its own: a single idempotent daily job recomputes status,
+fires pre-expiry reminders per rule, escalates expired items, and records every
+attempt in an immutable Reminder Log. Thresholds come from a Settings single.
+
+## Product Outcome
+
+- On the day `expiry_date - days_before`, each reminder rule emails the recipient
+  once (deduped — a re-run the same day sends nothing new).
+- Once expired, an item escalates every `escalation_interval` days until it's
+  renewed or cancelled.
+- Every send (success or failure) is visible in the item's Audit tab.
+- Reminders land as email **and** an in-app Notification Log (bell).
+
+## Non-Goals
+
+- Renewal History / renew action (Phase 4) — escalation just keeps firing until
+  Phase 4 gives users a way to stop it. `Cancelled` handling lands in Phase 4.
+- RBAC (Phase 5). Slack/webhook channels (not planned).
+
+## Design (per layer)
+
+### DocTypes
+- **RenewVault Settings** (Single) — `expiring_soon_days` (Int, default 30),
+  `escalation_interval` (Int, default 7), optional email template link.
+  `compute_status` now reads `expiring_soon_days` from here.
+- **Reminder Log** (immutable audit) — `tracked_item` (Link), `rule_days_before`
+  (Int, nullable — null = escalation), `sent_on` (Datetime), `recipient`
+  (Data/Link User), `channel` (Select: Email / In-App), `status` (Select: Success
+  / Failed), `error` (Small Text). Also the dedup key.
+
+### Backend — `renew_vault/reminders.py`
+`run_daily()`, wired via `hooks.py` `scheduler_events["daily"]`:
+1. Recompute status for all non-cancelled items (bulk `frappe.qb` read).
+2. Pre-expiry: for each item × rule, if `today == expiry - days_before` and no
+   Reminder Log row for (item, days_before, today) → `send()`.
+3. Escalation: for each `Expired` non-cancelled item, if
+   `(today - expiry) % escalation_interval == 0` → `send()` (log `rule_days_before
+   = null`).
+4. `send()` = resolve recipient (assignee, else owner) → `frappe.sendmail` +
+   `frappe.publish`/Notification Log → write Reminder Log (Success/Failed + error).
+   Each item wrapped in try/except so one failure can't abort the job.
+
+Idempotent by design (Reminder Log dedup) → safe to re-run the same day.
+
+### Frontend
+- Item detail **Audit** tab: `createListResource` on Reminder Log filtered by item.
+- **Reminders** tab: shows the item's reminder rules (read view).
+
+## Verification
+
+1. Item with `expiry = today + 7` and a `days_before=7` rule; run
+   `bench --site renew.local execute renew_vault.reminders.run_daily` → one
+   Reminder Log row + email in dev mail log; re-run same day → **no** second row.
+2. Set `expiry = today - escalation_interval`; run → an escalation row (null
+   `rule_days_before`). Run again next-interval-day only.
+3. Force a `send()` failure (bad recipient) → row logged `Failed` with error, job
+   still completes for other items.
+4. `bench --site renew.local run-tests --app renew_vault` — dedup + branch tests.
+
+## Definition of Done
+
+The daily job reminds and escalates correctly, is idempotent, logs every attempt,
+and surfaces in the Audit tab. Next: let users renew/cancel to stop the cycle.

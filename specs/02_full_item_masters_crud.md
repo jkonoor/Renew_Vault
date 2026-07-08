@@ -1,0 +1,67 @@
+# Phase 2: Full Tracked Item, Masters, CRUD UI
+
+Date: 2026-07-07
+Status: **Draft**
+
+## Goal
+
+Grow the Phase 1 tracer bullet into a usable register: the full Tracked Item
+schema, its Link masters (Document Type, Vendor), the Reminder Rule child table,
+and a create/edit/detail flow in the SPA — all over DocType REST. Still no
+reminders, renewals, or RBAC.
+
+## Product Outcome
+
+- A user can create/edit a Tracked Item from the SPA with all its fields,
+  including a `document_type`, a `vendor`, an owner, an assignee, and any number
+  of reminder-rule rows.
+- The list shows title / type / vendor / expiry / status and links to a detail
+  page showing the full record (info only for now).
+- Document Type and Vendor can be picked (and created inline via Link).
+
+## Non-Goals
+
+- Reminders / escalation / the daily job / Reminder Log (Phase 3).
+- Renewal History, renew/cancel, `Cancelled` status (Phase 4).
+- RBAC, permission query conditions, dashboard aggregates (Phase 4/5).
+
+## Design (per layer)
+
+### DocTypes
+- **Tracked Item** — add the remaining fields from the data model: `document_type`
+  (Link → Document Type), `vendor` (Link → Vendor), `owner_person` (Link → User,
+  reqd), `assignee` (Link → User), `issue_date` (Date), `notes` (Text), native
+  file attachments, and `reminder_rules` (Table → Reminder Rule). Use tab/column
+  breaks for a friendly form (per CLAUDE.md). Do **not** add a reserved `owner`
+  field.
+- **Reminder Rule** (`istable`) — `days_before` (Int, reqd), `label` (Data, optional).
+- **Document Type** (master) — `title` (Data).
+- **Vendor** (master) — `title` (Data), optional `contact_email` (Data).
+
+Reminder rules are captured now (they're part of the item form) but nothing acts
+on them until Phase 3.
+
+### Backend
+- Logic stays on the `Tracked Item` controller; `compute_status` already lives in
+  `renew_vault/status.py`. No new whitelisted endpoints — REST covers CRUD.
+
+### Frontend
+- `/items/new` and `/items/:id/edit` — form via frappe-ui `FormControl` +
+  `createDocumentResource`; child-table editor for reminder rules.
+- `/items/:id` — detail (info only; Renewals/Reminders/Audit tabs are stubbed,
+  filled in later phases).
+- `/items` — extend the Phase 1 list with type/vendor columns.
+
+## Verification
+
+1. `bench --site renew.local migrate`; create a Tracked Item with a document type,
+   vendor, owner, assignee, and two reminder rules → saves; status still computed.
+2. SPA: create → edit → the record round-trips (child rows persist). Detail page
+   renders every field.
+3. `bench --site renew.local run-tests --app renew_vault` — controller test for
+   the expanded schema + status still green.
+
+## Definition of Done
+
+A user can fully CRUD a Tracked Item (with masters + reminder rules) from the SPA,
+and it lists/detail-renders correctly. Next: the reminder engine acts on the rules.
