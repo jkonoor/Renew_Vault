@@ -65,3 +65,18 @@ on them until Phase 3.
 
 A user can fully CRUD a Tracked Item (with masters + reminder rules) from the SPA,
 and it lists/detail-renders correctly. Next: the reminder engine acts on the rules.
+
+## As-built (in progress)
+
+- **Slice 1 — masters + link fields (2026-07-09):** Added `Document Type` and
+  `Vendor` master DocTypes (title, `Vendor.contact_email`; both `autoname:
+  field:title`). Added `document_type` + `vendor` Link fields to Tracked Item
+  (column break for a friendlier form). Extended the SPA list with Type/Vendor
+  columns. Regression test `test_item_links_document_type_and_vendor` round-trips
+  both links. Browser-verified the list against `renew.local`.
+  - _Dev-serve note:_ `serve_default_site: true` (default `v16.local`) means
+    `bench serve` won't route by host — use `bench --site renew.local serve
+    --port <p>` to browser-check this app.
+- **Remaining slices:** owner_person/assignee/issue_date/notes/attachments +
+  `reminder_rules` child table (with Reminder Rule DocType); create/edit form;
+  detail page.

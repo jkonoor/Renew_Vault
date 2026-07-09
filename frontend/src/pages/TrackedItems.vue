@@ -9,13 +9,15 @@ const STATUS_THEME = {
 
 const columns = [
 	{ label: "Title", key: "title", width: 2 },
+	{ label: "Type", key: "document_type" },
+	{ label: "Vendor", key: "vendor" },
 	{ label: "Expiry Date", key: "expiry_date" },
 	{ label: "Status", key: "status" },
 ];
 
 const items = createListResource({
 	doctype: "Tracked Item",
-	fields: ["name", "title", "expiry_date", "status"],
+	fields: ["name", "title", "document_type", "vendor", "expiry_date", "status"],
 	orderBy: "expiry_date asc",
 	pageLength: 100,
 	auto: true,

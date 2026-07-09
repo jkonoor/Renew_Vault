@@ -19,3 +19,20 @@ class TestTrackedItem(FrappeTestCase):
 			expiry_date=add_days(today(), 7),
 		).insert()
 		self.assertEqual(item.status, EXPIRING_SOON)
+
+	def test_item_links_document_type_and_vendor(self):
+		doc_type = frappe.get_doc(doctype="Document Type", title="Insurance Policy").insert()
+		vendor = frappe.get_doc(
+			doctype="Vendor", title="Acme Corp", contact_email="ops@acme.test"
+		).insert()
+		item = frappe.get_doc(
+			doctype="Tracked Item",
+			title="Fleet Insurance",
+			expiry_date=add_days(today(), 60),
+			document_type=doc_type.name,
+			vendor=vendor.name,
+		).insert()
+		self.assertEqual(item.status, ACTIVE)
+		saved = frappe.get_doc("Tracked Item", item.name)
+		self.assertEqual(saved.document_type, "Insurance Policy")
+		self.assertEqual(saved.vendor, "Acme Corp")

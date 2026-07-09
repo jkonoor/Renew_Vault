@@ -6,7 +6,7 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
 | Phase | Spec | Status |
 |---|---|---|
 | 1 — Tracer bullet (Tracked Item + status + SPA list) | `specs/01_tracer_bullet_tracked_item.md` | ☑ Done |
-| 2 — Full item + masters + CRUD UI | `specs/02_full_item_masters_crud.md` | ☐ Not started |
+| 2 — Full item + masters + CRUD UI | `specs/02_full_item_masters_crud.md` | ◐ In progress |
 | 3 — Reminders + escalation (daily job) | `specs/03_reminders_escalation.md` | ☐ Not started |
 | 4 — Renewals + actions + dashboard | `specs/04_renewals_actions_dashboard.md` | ☐ Not started |
 | 5 — RBAC + polish + tests | `specs/05_rbac_polish_tests.md` | ☐ Not started |
@@ -16,3 +16,6 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
 - 2026-07-07 — Phase 1 done: Tracked Item DocType + `status.compute_status` helper +
   `validate()` wiring; frappe-ui SPA at `/renew_vault` (createListResource → ListView
   with status Badge). Helper self-check + 2 controller tests pass.
+- 2026-07-09 — Phase 2 slice 1: Document Type + Vendor masters; `document_type` /
+  `vendor` Link fields on Tracked Item; SPA list gains Type/Vendor columns.
+  Regression test round-trips both links (3 tests green). Browser-verified.
