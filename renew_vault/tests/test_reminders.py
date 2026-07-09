@@ -72,3 +72,48 @@ class TestReminders(FrappeTestCase):
 			run_daily()
 		log_name = frappe.get_all("Reminder Log", filters={"tracked_item": item.name})[0].name
 		self.assertRaises(frappe.ValidationError, frappe.delete_doc, "Reminder Log", log_name)
+
+	def _make_expired_item(self, days_expired):
+		return frappe.get_doc(
+			doctype="Tracked Item",
+			title=f"Escalation Test {frappe.generate_hash(length=6)}",
+			expiry_date=add_days(today(), -days_expired),
+			assignee="Administrator",
+		).insert()
+
+	def test_escalates_expired_item_at_interval(self):
+		item = self._make_expired_item(days_expired=7)
+		with patch("renew_vault.reminders.frappe.sendmail") as sendmail:
+			run_daily()
+		sendmail.assert_called_once()
+		logs = frappe.get_all(
+			"Reminder Log", filters={"tracked_item": item.name}, fields=["rule_days_before", "status"]
+		)
+		self.assertEqual(len(logs), 1)
+		self.assertFalse(logs[0].rule_days_before)
+		self.assertEqual(logs[0].status, "Success")
+
+	def test_no_escalation_before_interval(self):
+		item = self._make_expired_item(days_expired=3)
+		with patch("renew_vault.reminders.frappe.sendmail") as sendmail:
+			run_daily()
+		sendmail.assert_not_called()
+		logs = frappe.get_all("Reminder Log", filters={"tracked_item": item.name})
+		self.assertEqual(len(logs), 0)
+
+	def test_escalation_rerun_same_day_does_not_duplicate(self):
+		item = self._make_expired_item(days_expired=7)
+		with patch("renew_vault.reminders.frappe.sendmail"):
+			run_daily()
+			run_daily()
+		logs = frappe.get_all("Reminder Log", filters={"tracked_item": item.name})
+		self.assertEqual(len(logs), 1)
+
+	def test_escalation_uses_configured_interval(self):
+		frappe.db.set_single_value("RenewVault Settings", "escalation_interval", 5)
+		item = self._make_expired_item(days_expired=5)
+		with patch("renew_vault.reminders.frappe.sendmail") as sendmail:
+			run_daily()
+		sendmail.assert_called_once()
+		logs = frappe.get_all("Reminder Log", filters={"tracked_item": item.name})
+		self.assertEqual(len(logs), 1)

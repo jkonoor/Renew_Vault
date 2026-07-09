@@ -310,6 +310,16 @@ test.describe('Reminder Audit Log', () => {
 			status: 'Success',
 		});
 		created.push({ doctype: 'Reminder Log', name: log.name });
+
+		const escalationLog = await createDoc<{ name: string }>(request, 'Reminder Log', {
+			tracked_item: item.name,
+			sent_on: new Date(Date.now() - 60000).toISOString().slice(0, 19).replace('T', ' '),
+			recipient: 'Administrator',
+			channel: 'Email',
+			status: 'Failed',
+			error: 'Please setup default outgoing Email Account',
+		});
+		created.push({ doctype: 'Reminder Log', name: escalationLog.name });
 	});
 
 	test.afterAll(async ({ request }) => {
@@ -326,7 +336,9 @@ test.describe('Reminder Audit Log', () => {
 		await expect(
 			page.getByRole('heading', { name: 'Audit', exact: true }),
 		).toBeVisible();
-		await expect(page.getByText('Email to Administrator')).toBeVisible();
+		await expect(page.getByText('Email to Administrator').first()).toBeVisible();
 		await expect(page.getByText('Success', { exact: true })).toBeVisible();
+		await expect(page.getByText('Escalation')).toBeVisible();
+		await expect(page.getByText('Failed', { exact: true })).toBeVisible();
 	});
 });

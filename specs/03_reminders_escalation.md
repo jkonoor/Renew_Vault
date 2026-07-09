@@ -97,3 +97,32 @@ and surfaces in the Audit tab. Next: let users renew/cancel to stop the cycle.
   fix) + 1 new E2E case, real-browser screenshot verified, no console errors.
   Escalation + Settings + the read-only Reminders tab remain for the next
   slice.
+- **Slice 2 (this iteration):** `RenewVault Settings` (Single) DocType
+  (`expiring_soon_days` default 30, `escalation_interval` default 7) +
+  escalation (design step 3) in `reminders.py`. `run_daily()` now calls
+  `_send_escalation()` per item after pre-expiry sends: for each item whose
+  `expiry_date` has passed, if `days_expired % escalation_interval == 0` and
+  no Reminder Log row for (item, `rule_days_before` unset, today) → `_send()`
+  with `days_before=None`, which now branches to an escalation-worded
+  subject/message. `_already_sent()` uses an `["rule_days_before", "is", "not
+  set"]` filter for the escalation dedup key, since Frappe stores a `None`
+  Int value as `0`, not SQL `NULL` — `["field", "=", None]` would silently
+  never match. `TrackedItem.validate()` now reads `expiring_soon_days` from
+  Settings (falling back to 30) instead of the hardcoded default, so the new
+  field isn't dead. Deviation from the design doc: recompute-status (step 1)
+  and the optional email-template link are still deferred — escalation dedup
+  works by computing `Expired`-ness directly from `expiry_date` each run
+  rather than trusting the persisted `status` field, so it doesn't need a
+  bulk recompute step; the read-only Reminders tab also remains for a later
+  slice. No frontend changes were needed — `ItemAuditLog.vue` (built in
+  slice 1) already renders a falsy `rule_days_before` as "Escalation".
+  9 backend tests (escalation fires at interval, not before, dedup rerun,
+  configurable interval, `expiring_soon_days` wiring — the 3 escalation
+  behavior tests were temp-reverted to confirm they fail without the fix) +
+  1 extended E2E case asserting an escalation row renders in the Audit tab,
+  real-browser screenshot verified (`Expired` badge + "Escalation — Email to
+  Administrator — Failed" audit line). Live-verified via `bench execute
+  renew_vault.reminders.run_daily` against a real item expired exactly one
+  `escalation_interval` ago: one Reminder Log row, `Failed` (no outgoing
+  Email Account on this dev site, same as slice 1), same-day rerun added
+  zero rows. Recompute-status + Settings admin UI + Reminders tab remain.

@@ -20,6 +20,15 @@ class TestTrackedItem(FrappeTestCase):
 		).insert()
 		self.assertEqual(item.status, EXPIRING_SOON)
 
+	def test_status_uses_configured_expiring_soon_days(self):
+		frappe.db.set_single_value("RenewVault Settings", "expiring_soon_days", 5)
+		item = frappe.get_doc(
+			doctype="Tracked Item",
+			title="Contract B",
+			expiry_date=add_days(today(), 7),
+		).insert()
+		self.assertEqual(item.status, ACTIVE)
+
 	def test_item_links_document_type_and_vendor(self):
 		doc_type = frappe.get_doc(doctype="Document Type", title="Insurance Policy").insert()
 		vendor = frappe.get_doc(

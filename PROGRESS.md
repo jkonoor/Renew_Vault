@@ -65,3 +65,14 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   (idempotent rerun; a real send failure — no default outgoing Email Account
   on this dev site — logged `Failed` with error) + real-browser screenshot,
   no console errors.
+- 2026-07-09 — Phase 3 slice 2: `RenewVault Settings` (Single) DocType
+  (`expiring_soon_days`, `escalation_interval`) + escalation sends in
+  `reminders.py` — expired items re-email every `escalation_interval` days,
+  deduped via a Reminder Log row per item/day (handling Frappe's `Int` `0`-
+  not-`NULL` storage for the unset `rule_days_before` dedup key).
+  `TrackedItem.validate()` now reads `expiring_soon_days` from Settings
+  instead of a hardcoded default. No frontend changes — `ItemAuditLog.vue`
+  already rendered escalation rows. 9 backend tests (3 temp-revert-verified)
+  + 1 extended E2E case, real-browser screenshot verified, `bench execute`
+  live-verified (idempotent rerun, real send failure logged). Recompute-
+  status, the Settings admin UI, and the read-only Reminders tab remain.
