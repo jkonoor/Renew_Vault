@@ -29,7 +29,10 @@ attempt in an immutable Reminder Log. Thresholds come from a Settings single.
 ### DocTypes
 - **RenewVault Settings** (Single) — `expiring_soon_days` (Int, default 30),
   `escalation_interval` (Int, default 7), optional email template link.
-  `compute_status` now reads `expiring_soon_days` from here.
+  The Phase 1 signature is unchanged — `compute_status(expiry_date, today,
+  expiring_soon_days=30)` — the daily job/controller just pass
+  `settings.expiring_soon_days` instead of the default (no `settings` object goes
+  into the helper; it stays pure).
 - **Reminder Log** (immutable audit) — `tracked_item` (Link), `rule_days_before`
   (Int, nullable — null = escalation), `sent_on` (Datetime), `recipient`
   (Data/Link User), `channel` (Select: Email / In-App), `status` (Select: Success
@@ -68,3 +71,29 @@ Idempotent by design (Reminder Log dedup) → safe to re-run the same day.
 
 The daily job reminds and escalates correctly, is idempotent, logs every attempt,
 and surfaces in the Audit tab. Next: let users renew/cancel to stop the cycle.
+
+## As-Built
+
+- **Slice 1 (this iteration):** `Reminder Log` DocType + `reminders.run_daily()`
+  doing pre-expiry sends only (step 2 of the design) + `hooks.py` daily
+  scheduler wiring + the item detail **Audit** section (`ItemAuditLog.vue`).
+  `send()` resolves `assignee or owner_person`, calls `frappe.sendmail` (queued,
+  matching the rest of the app's send patterns) then
+  `notification_log.enqueue_create_notification` for the in-app bell, and
+  writes one `Reminder Log` row per attempt (`channel="Email"`) regardless of
+  which half failed — the Notification Log itself is the audit trail for the
+  in-app half, so no second Reminder Log row is written for it. Immutability
+  is enforced with a `before_save` guard that throws on update (insert-only).
+  Deviation from the design doc: recompute-status (step 1), escalation (step
+  3), and `RenewVault Settings` are **not** in this slice — pre-expiry sends
+  only need each item's own `Reminder Rule` rows, not Settings, so bundling
+  them in would have widened the slice. Verified live: `bench execute
+  renew_vault.reminders.run_daily` against a real item logs one row, a
+  same-day rerun adds none (idempotent), and — since this dev site has no
+  default outgoing Email Account — the send genuinely fails and is logged
+  `Failed` with the real error, exercising verification item 3 for free.
+  5 backend tests (dedup, no-match day, send failure, immutability — the
+  immutability guard was temp-reverted to confirm its test fails without the
+  fix) + 1 new E2E case, real-browser screenshot verified, no console errors.
+  Escalation + Settings + the read-only Reminders tab remain for the next
+  slice.

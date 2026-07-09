@@ -1,6 +1,7 @@
 <script setup>
 import { Badge, Button, createDocumentResource } from "frappe-ui";
 import ItemAttachments from "@/components/ItemAttachments.vue";
+import ItemAuditLog from "@/components/ItemAuditLog.vue";
 
 const props = defineProps({ id: { type: String, required: true } });
 
@@ -61,6 +62,11 @@ const fields = [
 		<div class="mt-8 max-w-2xl">
 			<h2 class="mb-2 text-base font-semibold text-ink-gray-9">Attachments</h2>
 			<ItemAttachments :docname="id" />
+		</div>
+
+		<div class="mt-8 max-w-2xl">
+			<h2 class="mb-2 text-base font-semibold text-ink-gray-9">Audit</h2>
+			<ItemAuditLog :docname="id" />
 		</div>
 	</div>
 </template>

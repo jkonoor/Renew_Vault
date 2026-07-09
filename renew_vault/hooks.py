@@ -149,23 +149,11 @@ app_license = "agpl-3.0"
 # Scheduled Tasks
 # ---------------
 
-# scheduler_events = {
-# 	"all": [
-# 		"renew_vault.tasks.all"
-# 	],
-# 	"daily": [
-# 		"renew_vault.tasks.daily"
-# 	],
-# 	"hourly": [
-# 		"renew_vault.tasks.hourly"
-# 	],
-# 	"weekly": [
-# 		"renew_vault.tasks.weekly"
-# 	],
-# 	"monthly": [
-# 		"renew_vault.tasks.monthly"
-# 	],
-# }
+scheduler_events = {
+	"daily": [
+		"renew_vault.reminders.run_daily",
+	],
+}
 
 # Testing
 # -------

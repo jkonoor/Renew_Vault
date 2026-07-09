@@ -1,0 +1,67 @@
+from unittest.mock import patch
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+from frappe.utils import add_days, today
+
+from renew_vault.reminders import run_daily
+
+
+class TestReminders(FrappeTestCase):
+	def _make_item(self, days_before, days_to_expiry=None):
+		return frappe.get_doc(
+			doctype="Tracked Item",
+			title=f"Reminder Test {frappe.generate_hash(length=6)}",
+			expiry_date=add_days(today(), days_to_expiry if days_to_expiry is not None else days_before),
+			assignee="Administrator",
+			reminder_rules=[{"days_before": days_before}],
+		).insert()
+
+	def test_sends_and_logs_reminder_due_today(self):
+		item = self._make_item(days_before=7)
+		with patch("renew_vault.reminders.frappe.sendmail") as sendmail:
+			run_daily()
+		sendmail.assert_called_once()
+		logs = frappe.get_all("Reminder Log", filters={"tracked_item": item.name})
+		self.assertEqual(len(logs), 1)
+		log = frappe.get_doc("Reminder Log", logs[0].name)
+		self.assertEqual(log.rule_days_before, 7)
+		self.assertEqual(log.status, "Success")
+		self.assertEqual(log.recipient, "Administrator")
+
+	def test_rerun_same_day_does_not_duplicate(self):
+		item = self._make_item(days_before=7)
+		with patch("renew_vault.reminders.frappe.sendmail"):
+			run_daily()
+			run_daily()
+		logs = frappe.get_all("Reminder Log", filters={"tracked_item": item.name})
+		self.assertEqual(len(logs), 1)
+
+	def test_no_reminder_when_not_due(self):
+		item = self._make_item(days_before=7, days_to_expiry=60)
+		with patch("renew_vault.reminders.frappe.sendmail") as sendmail:
+			run_daily()
+		sendmail.assert_not_called()
+		logs = frappe.get_all("Reminder Log", filters={"tracked_item": item.name})
+		self.assertEqual(len(logs), 0)
+
+	def test_send_failure_is_logged_and_does_not_raise(self):
+		item = self._make_item(days_before=7)
+		with patch("renew_vault.reminders.frappe.sendmail", side_effect=Exception("bad recipient")):
+			run_daily()
+		logs = frappe.get_all(
+			"Reminder Log", filters={"tracked_item": item.name}, fields=["status", "error"]
+		)
+		self.assertEqual(len(logs), 1)
+		self.assertEqual(logs[0].status, "Failed")
+		self.assertEqual(logs[0].error, "bad recipient")
+
+	def test_reminder_log_is_immutable(self):
+		item = self._make_item(days_before=7)
+		with patch("renew_vault.reminders.frappe.sendmail"):
+			run_daily()
+		log = frappe.get_doc(
+			"Reminder Log", frappe.get_all("Reminder Log", filters={"tracked_item": item.name})[0].name
+		)
+		log.status = "Failed"
+		self.assertRaises(frappe.ValidationError, log.save)

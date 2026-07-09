@@ -9,6 +9,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     ItemAttachments: typeof import('./src/components/ItemAttachments.vue')['default']
+    ItemAuditLog: typeof import('./src/components/ItemAuditLog.vue')['default']
     ReminderRulesEditor: typeof import('./src/components/ReminderRulesEditor.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']

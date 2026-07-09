@@ -7,7 +7,7 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
 |---|---|---|
 | 1 — Tracer bullet (Tracked Item + status + SPA list) | `specs/01_tracer_bullet_tracked_item.md` | ☑ Done |
 | 2 — Full item + masters + CRUD UI | `specs/02_full_item_masters_crud.md` | ☑ Done |
-| 3 — Reminders + escalation (daily job) | `specs/03_reminders_escalation.md` | ☐ Not started |
+| 3 — Reminders + escalation (daily job) | `specs/03_reminders_escalation.md` | ◐ In progress |
 | 4 — Renewals + actions + dashboard | `specs/04_renewals_actions_dashboard.md` | ☐ Not started |
 | 5 — RBAC + polish + tests | `specs/05_rbac_polish_tests.md` | ☐ Not started |
 
@@ -56,3 +56,12 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   `.delete`. No DocType change — native Frappe attachments need no field.
   New E2E case (8 green) + real-browser screenshot verified, no console
   errors. **Phase 2 complete.**
+- 2026-07-09 — Phase 3 slice 1: `Reminder Log` DocType + `reminders.run_daily()`
+  (pre-expiry sends only) + daily scheduler hook + item detail **Audit**
+  section (`ItemAuditLog.vue`). Recompute-status, escalation, and
+  `RenewVault Settings` deferred — pre-expiry sends only need each item's own
+  `Reminder Rule` rows. 5 backend tests (dedup, no-match day, send failure,
+  immutability) + 1 new E2E case (9 green) + `bench execute` verified live
+  (idempotent rerun; a real send failure — no default outgoing Email Account
+  on this dev site — logged `Failed` with error) + real-browser screenshot,
+  no console errors.

@@ -288,3 +288,45 @@ test.describe('Attachments', () => {
 		await expect(page.getByText('No attachments yet.')).toBeVisible();
 	});
 });
+
+test.describe('Reminder Audit Log', () => {
+	const created: { doctype: string; name: string }[] = [];
+	const stamp = Date.now();
+	const itemTitle = `E2E Audit ${stamp}`;
+
+	test.beforeAll(async ({ request }) => {
+		const item = await createDoc<{ name: string }>(request, DOCTYPE, {
+			title: itemTitle,
+			expiry_date: isoDaysFromNow(7),
+			reminder_rules: [{ days_before: 7 }],
+		});
+		created.push({ doctype: DOCTYPE, name: item.name });
+		const log = await createDoc<{ name: string }>(request, 'Reminder Log', {
+			tracked_item: item.name,
+			rule_days_before: 7,
+			sent_on: new Date().toISOString().slice(0, 19).replace('T', ' '),
+			recipient: 'Administrator',
+			channel: 'Email',
+			status: 'Success',
+		});
+		created.push({ doctype: 'Reminder Log', name: log.name });
+	});
+
+	test.afterAll(async ({ request }) => {
+		for (const { doctype, name } of [...created].reverse()) {
+			await deleteDoc(request, doctype, name).catch(() => {});
+		}
+	});
+
+	test('shows reminder log entries on the item detail page', async ({ page }) => {
+		const item = created.find((c) => c.doctype === DOCTYPE)!;
+		await page.goto(`/renew_vault/items/${item.name}`);
+		await page.waitForLoadState('networkidle');
+
+		await expect(
+			page.getByRole('heading', { name: 'Audit', exact: true }),
+		).toBeVisible();
+		await expect(page.getByText('Email to Administrator')).toBeVisible();
+		await expect(page.getByText('Success', { exact: true })).toBeVisible();
+	});
+});
