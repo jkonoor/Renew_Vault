@@ -141,6 +141,9 @@ test.describe('Create Tracked Item', () => {
 		await pickAutocomplete(page, 'Vendor', vendorTitle);
 		await page.locator('input[type="date"]').nth(1).fill('2027-01-01');
 		await page.getByLabel('Notes').fill('Created by Playwright');
+		await page.getByRole('button', { name: 'Add Reminder Rule' }).click();
+		await page.getByPlaceholder('Days before').fill('14');
+		await page.getByPlaceholder('Label').fill('Two week notice');
 
 		await page.getByRole('button', { name: 'Create', exact: true }).click();
 		await expect(page).toHaveURL(/\/items\/[a-zA-Z0-9]+$/);
@@ -148,6 +151,7 @@ test.describe('Create Tracked Item', () => {
 		await expect(page.getByText(documentTypeTitle)).toBeVisible();
 		await expect(page.getByText(vendorTitle)).toBeVisible();
 		await expect(page.getByText('Created by Playwright')).toBeVisible();
+		await expect(page.getByText('14 days before — Two week notice')).toBeVisible();
 
 		const newName = page.url().split('/').pop();
 		if (newName) created.push(newName);
@@ -182,6 +186,7 @@ test.describe('Edit Tracked Item', () => {
 				await createDoc<{ name: string }>(request, DOCTYPE, {
 					title: originalTitle,
 					expiry_date: isoDaysFromNow(200),
+					reminder_rules: [{ days_before: 60, label: 'Stale notice' }],
 				})
 			).name,
 		);
@@ -204,10 +209,26 @@ test.describe('Edit Tracked Item', () => {
 
 		await page.getByLabel('Title').fill(updatedTitle);
 		await page.getByLabel('Notes').fill('Updated by Playwright');
+		await page.getByPlaceholder('Days before').fill('45');
+		await page.getByPlaceholder('Label').fill('Renewed notice');
 		await page.getByRole('button', { name: 'Save', exact: true }).click();
 
 		await expect(page).toHaveURL(new RegExp(`/items/${created[0]}$`));
 		await expect(page.getByRole('heading', { name: updatedTitle })).toBeVisible();
 		await expect(page.getByText('Updated by Playwright')).toBeVisible();
+		await expect(page.getByText('45 days before — Renewed notice')).toBeVisible();
+	});
+
+	test('removes a reminder rule from the edit form', async ({ page }) => {
+		await page.goto(`/renew_vault/items/${created[0]}/edit`);
+		await page.waitForLoadState('networkidle');
+
+		await expect(page.getByPlaceholder('Label')).toHaveValue('Renewed notice');
+		await page.getByRole('button', { name: 'Remove reminder rule' }).click();
+		await expect(page.getByPlaceholder('Label')).toHaveCount(0);
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+		await expect(page).toHaveURL(new RegExp(`/items/${created[0]}$`));
+		await expect(page.getByText('No reminder rules yet.')).toBeVisible();
 	});
 });

@@ -3,6 +3,7 @@ import { computed, reactive } from "vue";
 import { useRouter } from "vue-router";
 import { Button, ErrorMessage, FormControl, createResource } from "frappe-ui";
 import { useLinkOptions } from "@/composables/useLinkOptions";
+import ReminderRulesEditor from "@/components/ReminderRulesEditor.vue";
 
 const router = useRouter();
 
@@ -15,6 +16,7 @@ const form = reactive({
 	owner_person: "",
 	assignee: "",
 	notes: "",
+	reminder_rules: [],
 });
 
 const isValid = computed(() => form.title !== "" && form.expiry_date !== "");
@@ -80,6 +82,10 @@ const createItem = createResource({
 				/>
 			</div>
 			<FormControl v-model="form.notes" type="textarea" label="Notes" />
+			<div>
+				<span class="mb-2 block text-sm text-ink-gray-6">Reminder Rules</span>
+				<ReminderRulesEditor v-model="form.reminder_rules" />
+			</div>
 			<ErrorMessage :message="createItem.error" />
 			<Button
 				variant="solid"

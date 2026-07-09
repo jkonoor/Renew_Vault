@@ -41,3 +41,11 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   `.save()` action; "Edit" button added to the detail page. No schema/backend
   changes. New E2E spec (6 green) + real-browser screenshot verified.
   Reminder-rule row editor + file attachments remain.
+- 2026-07-09 — Phase 2 slice 6: reminder-rule row editor
+  (`ReminderRulesEditor.vue`, shared by create + edit forms) — add/edit/remove
+  rows, no schema changes (reuses slice 3's `reminder_rules` Table field).
+  Along the way, fixed a frappe-ui `Button` gotcha where a manually-passed
+  `aria-label` gets clobbered by the component's own `:aria-label="label"`
+  binding — switched to the `icon`/`label` props instead. Extended E2E specs
+  (create/edit assertions) + one new dedicated remove-rule case (7 green) +
+  real-browser screenshot verified. File attachments remain.

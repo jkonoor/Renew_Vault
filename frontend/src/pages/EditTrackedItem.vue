@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { Button, ErrorMessage, FormControl, createDocumentResource } from "frappe-ui";
 import { useLinkOptions } from "@/composables/useLinkOptions";
+import ReminderRulesEditor from "@/components/ReminderRulesEditor.vue";
 
 const props = defineProps({ id: { type: String, required: true } });
 const router = useRouter();
@@ -72,6 +73,13 @@ async function save() {
 				/>
 			</div>
 			<FormControl v-model="item.doc.notes" type="textarea" label="Notes" />
+			<div>
+				<span class="mb-2 block text-sm text-ink-gray-6">Reminder Rules</span>
+				<ReminderRulesEditor
+					:model-value="item.doc.reminder_rules || []"
+					@update:model-value="(rows) => (item.doc.reminder_rules = rows)"
+				/>
+			</div>
 			<ErrorMessage :message="item.save.error" />
 			<Button
 				variant="solid"

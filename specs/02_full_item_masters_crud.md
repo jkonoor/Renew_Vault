@@ -133,4 +133,20 @@ and it lists/detail-renders correctly. Next: the reminder engine acts on the rul
     (see the `f66949a` review's "Notes" section) affecting only that stale
     dev-site data, not items created via the New form or REST (which always
     get `owner_person` defaulted at insert). No fix needed for this slice.
-- **Remaining slices:** file attachments; reminder-rule row editor.
+- **Slice 6 — reminder-rule row editor (2026-07-09):** New shared
+  `ReminderRulesEditor.vue` component (days-before/label row pair + remove
+  button + "Add Reminder Rule"), wired into both `NewTrackedItem.vue`
+  (`form.reminder_rules`) and `EditTrackedItem.vue` (`item.doc.reminder_rules`).
+  Emits a replacement array on every change rather than mutating props in
+  place. No DocType/backend changes — the `reminder_rules` Table field and
+  round-trip already existed from slice 3. New E2E coverage: create-with-rule
+  assertion, edit-and-rename-rule assertion, and a dedicated remove-rule case.
+  Real-browser screenshot verified (add/remove both rows).
+  - _Bug fixed along the way:_ frappe-ui's `Button` always sets
+    `:aria-label="label"` on its native `<button>` *after* `v-bind="$attrs"`,
+    so a manually-passed `aria-label` attr gets silently wiped when `label`
+    is unset — the icon-only remove button had no accessible name and
+    Playwright's `getByRole('button', { name: ... })` timed out. Fixed by
+    using Button's own `icon`/`label` props (`icon="x" label="Remove
+    reminder rule"`) instead of nesting a manual `FeatherIcon` + `aria-label`.
+  - **Remaining slice:** file attachments.
