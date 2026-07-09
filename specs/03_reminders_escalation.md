@@ -126,3 +126,24 @@ and surfaces in the Audit tab. Next: let users renew/cancel to stop the cycle.
   `escalation_interval` ago: one Reminder Log row, `Failed` (no outgoing
   Email Account on this dev site, same as slice 1), same-day rerun added
   zero rows. Recompute-status + Settings admin UI + Reminders tab remain.
+- **Slice 3 (this iteration):** `RenewVault Settings` admin UI — a new
+  `/settings` page (`Settings.vue`) bound directly to
+  `createDocumentResource`'s `settings.doc` and saved via its `.save()`
+  action, linked from a "Settings" button on the Tracked Items list header.
+  Also closed the gap flagged in the prior QA review: `RenewVaultSettings`
+  now has a `validate()` rejecting `expiring_soon_days`/`escalation_interval`
+  values `<= 0` (previously silently overridden by `reminders.py`'s `or
+  30`/`or 7` fallback with no feedback to the user). Building the UI surfaced
+  a real bug during live verification: `frappe.client.set_value` (the SPA's
+  save path) sends Int fields as unconverted strings, so the naive `self.x <=
+  0` comparison crashed with a 500 (`TypeError` comparing `str` to `int`) —
+  fixed with `frappe.utils.cint()`, matching the existing pattern in
+  `reminders.py`. Recompute-status (design step 1) and the read-only
+  Reminders tab remain — the "Reminder Rules" list on the item detail page
+  (built in Phase 2 slice 3) already satisfies that requirement, so no
+  further frontend work is needed there. 4 backend tests (reject-zero,
+  reject-negative, accept-positive, and a dedicated string-typed-input case
+  — all temp-revert-verified) + 1 new E2E case (create/edit/reload
+  round-trip via the real SPA, with before/after values restored via a new
+  `updateDoc` e2e helper), real-browser screenshot verified. Full suites
+  green: 21/21 backend, 10/10 E2E.

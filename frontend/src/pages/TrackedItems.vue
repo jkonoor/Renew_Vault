@@ -28,7 +28,10 @@ const items = createListResource({
 	<div class="p-6">
 		<div class="mb-4 flex items-center justify-between">
 			<h1 class="text-xl font-semibold text-ink-gray-9">Tracked Items</h1>
-			<Button variant="solid" label="New" :route="{ path: '/items/new' }" />
+			<div class="flex items-center gap-2">
+				<Button label="Settings" :route="{ path: '/settings' }" />
+				<Button variant="solid" label="New" :route="{ path: '/items/new' }" />
+			</div>
 		</div>
 		<ListView
 			class="h-[calc(100vh-8rem)]"

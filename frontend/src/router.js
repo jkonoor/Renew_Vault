@@ -23,6 +23,11 @@ const routes = [
 		component: () => import("@/pages/EditTrackedItem.vue"),
 		props: true,
 	},
+	{
+		path: "/settings",
+		name: "Settings",
+		component: () => import("@/pages/Settings.vue"),
+	},
 ];
 
 export default createRouter({

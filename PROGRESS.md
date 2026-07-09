@@ -76,3 +76,17 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   + 1 extended E2E case, real-browser screenshot verified, `bench execute`
   live-verified (idempotent rerun, real send failure logged). Recompute-
   status, the Settings admin UI, and the read-only Reminders tab remain.
+- 2026-07-10 — Phase 3 slice 3: `RenewVault Settings` admin UI (`/settings`
+  page, linked from the Tracked Items list header). Closed a QA-flagged gap
+  along the way — `RenewVaultSettings.validate()` now rejects non-positive
+  `expiring_soon_days`/`escalation_interval` (previously silently
+  overridden by `reminders.py`'s fallback). Live testing surfaced a real bug:
+  `frappe.client.set_value` sends Int fields as strings, crashing the naive
+  `<= 0` check with a 500 — fixed with `cint()`. The read-only Reminders tab
+  requirement is already satisfied by the "Reminder Rules" list on the item
+  detail page (Phase 2 slice 3) — no further work needed there.
+  Recompute-status (design step 1) is the only remaining design step; it's
+  not yet load-bearing since escalation dedup computes `Expired`-ness
+  directly from `expiry_date` each run rather than trusting the persisted
+  `status` field. 4 new backend tests + 1 new E2E case (10 green), real-
+  browser screenshot verified. 21/21 backend tests green.

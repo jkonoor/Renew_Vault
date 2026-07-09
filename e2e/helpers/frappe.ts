@@ -72,6 +72,27 @@ export async function createDoc<T = Record<string, unknown>>(
 }
 
 /**
+ * Update a document via the Frappe REST API.
+ */
+export async function updateDoc(
+	request: APIRequestContext,
+	doctype: string,
+	name: string,
+	doc: Record<string, unknown>,
+): Promise<void> {
+	const response = await request.put(
+		`/api/resource/${doctype}/${encodeURIComponent(name)}`,
+		{ data: doc, headers: jsonHeaders() },
+	);
+
+	if (!response.ok()) {
+		throw new Error(
+			`Failed to update ${doctype}/${name}: ${await response.text()}`,
+		);
+	}
+}
+
+/**
  * Delete a document via the Frappe REST API.
  */
 export async function deleteDoc(
