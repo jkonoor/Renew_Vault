@@ -7,6 +7,11 @@ const routes = [
 		component: () => import("@/pages/TrackedItems.vue"),
 	},
 	{
+		path: "/items/new",
+		name: "NewTrackedItem",
+		component: () => import("@/pages/NewTrackedItem.vue"),
+	},
+	{
 		path: "/items/:id",
 		name: "TrackedItem",
 		component: () => import("@/pages/TrackedItem.vue"),

@@ -96,5 +96,25 @@ and it lists/detail-renders correctly. Next: the reminder engine acts on the rul
   `test_item_reminder_rules_round_trip` and an assertion in the detail E2E spec
   cover it. Real-browser verified against a dedicated `bench --site renew.local
   serve` (the shared :8000 server serves the default site).
-- **Remaining slices:** file attachments; create/edit form (child-table editor
+- **Slice 4 — create form (2026-07-09):** New `/items/new` route
+  (`NewTrackedItem.vue`) with `FormControl` for every scalar field and
+  `Autocomplete` for the four Link fields (`document_type`, `vendor`,
+  `owner_person`, `assignee`), backed by a small `useLinkOptions(doctype)`
+  composable (`frappe.client.get_list`, client-side filtered — Autocomplete
+  filters locally, no per-keystroke fetch needed). Submits via
+  `frappe.client.insert`; the "New" button on the list routes here. No DocType
+  or backend changes — the schema and REST insert already existed. Empty
+  fields are dropped from the payload before insert so `owner_person`'s
+  `default: __user` still backfills server-side (`Document._set_defaults()`
+  only fills genuinely-absent fields, not empty strings — sending `""`
+  explicitly blocked the default and surfaced a real mandatory-field bug,
+  caught by the new E2E spec leaving Owner blank).
+  - _Deviation:_ the Autocomplete toggle button defaults to
+    `type="submit"` inside a `<form>` (frappe-ui doesn't set `type="button"`),
+    so opening any dropdown silently submitted the form. Fixed by dropping the
+    `<form>` wrapper in favor of a plain `<div>` with the Create button's own
+    `@click` handler.
+  - Reminder-rule row editing and `/items/:id/edit` (updating an existing
+    item) are still deferred — this slice only covers create.
+- **Remaining slices:** file attachments; edit form (incl. child-table editor
   for reminder rules).

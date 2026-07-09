@@ -1,5 +1,5 @@
 <script setup>
-import { createListResource, ListView } from "frappe-ui";
+import { Button, createListResource, ListView } from "frappe-ui";
 
 const STATUS_THEME = {
 	Active: "green",
@@ -26,7 +26,10 @@ const items = createListResource({
 
 <template>
 	<div class="p-6">
-		<h1 class="mb-4 text-xl font-semibold text-ink-gray-9">Tracked Items</h1>
+		<div class="mb-4 flex items-center justify-between">
+			<h1 class="text-xl font-semibold text-ink-gray-9">Tracked Items</h1>
+			<Button variant="solid" label="New" :route="{ path: '/items/new' }" />
+		</div>
 		<ListView
 			class="h-[calc(100vh-8rem)]"
 			:columns="columns"

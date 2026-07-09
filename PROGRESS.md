@@ -27,3 +27,12 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
 - 2026-07-09 — Phase 2 slice 3: `Reminder Rule` child DocType + `reminder_rules`
   Table on Tracked Item; detail page lists rules info-only. Controller round-trip
   test (5 green) + detail E2E assertion; real-browser screenshot verified.
+- 2026-07-09 — Phase 2 slice 4: `/items/new` create form (all scalar + Link
+  fields via `FormControl`/`Autocomplete`, `useLinkOptions` composable,
+  `frappe.client.insert`); "New" button on the list. No schema/backend changes
+  — reused the existing DocType + REST insert. Fixed a real bug surfaced by
+  testing: empty-string fields blocked `owner_person`'s `default: __user`, and
+  the Autocomplete toggle's implicit `type="submit"` inside a `<form>`
+  submitted early — both fixed. New E2E spec (4 green) + controller tests (5
+  green) + real-browser screenshot verified. Edit form + reminder-rule editor
+  + file attachments remain.

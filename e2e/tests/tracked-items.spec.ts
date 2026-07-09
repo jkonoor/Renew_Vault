@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, Page, test } from '@playwright/test';
 import { createDoc, deleteDoc } from '../helpers/frappe';
 
 const DOCTYPE = 'Tracked Item';
@@ -83,5 +83,73 @@ test.describe('Tracked Items list', () => {
 		await expect(
 			page.getByText('30 days before — First notice'),
 		).toBeVisible();
+	});
+});
+
+test.describe('Create Tracked Item', () => {
+	const created: string[] = [];
+	const stamp = Date.now();
+	const documentTypeTitle = `E2E Doc Type ${stamp}`;
+	const vendorTitle = `E2E Vendor ${stamp}`;
+
+	test.beforeAll(async ({ request }) => {
+		created.push(
+			(
+				await createDoc<{ name: string }>(request, 'Document Type', {
+					title: documentTypeTitle,
+				})
+			).name,
+		);
+		created.push(
+			(
+				await createDoc<{ name: string }>(request, 'Vendor', {
+					title: vendorTitle,
+				})
+			).name,
+		);
+	});
+
+	test.afterAll(async ({ request }) => {
+		for (const name of created) {
+			await deleteDoc(request, 'Document Type', name).catch(() => {});
+			await deleteDoc(request, 'Vendor', name).catch(() => {});
+			await deleteDoc(request, DOCTYPE, name).catch(() => {});
+		}
+	});
+
+	async function pickAutocomplete(page: Page, fieldLabel: string, query: string) {
+		const field = page
+			.locator('div.space-y-1\\.5', { hasText: fieldLabel })
+			.first();
+		await field.getByRole('button').click();
+		await page.locator('input[type="text"]:visible').last().fill(query);
+		await page.getByRole('option').filter({ hasText: query }).first().click();
+	}
+
+	test('creates an item from the SPA and lands on its detail page', async ({
+		page,
+	}) => {
+		const title = `E2E Created ${stamp}`;
+
+		await page.goto('/renew_vault');
+		await page.waitForLoadState('networkidle');
+		await page.getByRole('button', { name: 'New' }).click();
+		await expect(page).toHaveURL(/\/items\/new/);
+
+		await page.getByLabel('Title').fill(title);
+		await pickAutocomplete(page, 'Document Type', documentTypeTitle);
+		await pickAutocomplete(page, 'Vendor', vendorTitle);
+		await page.locator('input[type="date"]').nth(1).fill('2027-01-01');
+		await page.getByLabel('Notes').fill('Created by Playwright');
+
+		await page.getByRole('button', { name: 'Create', exact: true }).click();
+		await expect(page).toHaveURL(/\/items\/[a-zA-Z0-9]+$/);
+		await expect(page.getByRole('heading', { name: title })).toBeVisible();
+		await expect(page.getByText(documentTypeTitle)).toBeVisible();
+		await expect(page.getByText(vendorTitle)).toBeVisible();
+		await expect(page.getByText('Created by Playwright')).toBeVisible();
+
+		const newName = page.url().split('/').pop();
+		if (newName) created.push(newName);
 	});
 });
