@@ -33,10 +33,16 @@ const items = createListResource({
 			:rows="items.data || []"
 			row-key="name"
 		>
-			<template #cell="{ item, column }">
+			<template #cell="{ item, row, column }">
 				<Badge v-if="column.key === 'status'" :theme="STATUS_THEME[item] || 'gray'">{{
 					item
 				}}</Badge>
+				<RouterLink
+					v-else-if="column.key === 'title'"
+					:to="`/items/${row.name}`"
+					class="font-medium text-ink-gray-9 hover:underline"
+					>{{ item }}</RouterLink
+				>
 				<span v-else class="text-ink-gray-7">{{ item }}</span>
 			</template>
 		</ListView>

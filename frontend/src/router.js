@@ -6,6 +6,12 @@ const routes = [
 		name: "TrackedItems",
 		component: () => import("@/pages/TrackedItems.vue"),
 	},
+	{
+		path: "/items/:id",
+		name: "TrackedItem",
+		component: () => import("@/pages/TrackedItem.vue"),
+		props: true,
+	},
 ];
 
 export default createRouter({

@@ -36,3 +36,17 @@ class TestTrackedItem(FrappeTestCase):
 		saved = frappe.get_doc("Tracked Item", item.name)
 		self.assertEqual(saved.document_type, "Insurance Policy")
 		self.assertEqual(saved.vendor, "Acme Corp")
+
+	def test_item_people_and_notes_round_trip(self):
+		item = frappe.get_doc(
+			doctype="Tracked Item",
+			title="Lease Agreement",
+			expiry_date=add_days(today(), 60),
+			assignee="Administrator",
+			issue_date=add_days(today(), -400),
+			notes="Renew via portal",
+		).insert()
+		self.assertEqual(item.owner_person, frappe.session.user)
+		saved = frappe.get_doc("Tracked Item", item.name)
+		self.assertEqual(saved.assignee, "Administrator")
+		self.assertEqual(saved.notes, "Renew via portal")

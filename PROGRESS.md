@@ -19,3 +19,8 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
 - 2026-07-09 — Phase 2 slice 1: Document Type + Vendor masters; `document_type` /
   `vendor` Link fields on Tracked Item; SPA list gains Type/Vendor columns.
   Regression test round-trips both links (3 tests green). Browser-verified.
+- 2026-07-09 — Phase 2 slice 2: scalar fields (issue_date, owner_person reqd/
+  default __user, assignee, notes) on Tracked Item; SPA `/items/:id` detail page;
+  Title cell links into detail. Controller test for the new fields (4 green) + a
+  list→detail E2E; fixed a stale `[role="row"]` selector in the list spec (3 E2E
+  green, real-browser verified).

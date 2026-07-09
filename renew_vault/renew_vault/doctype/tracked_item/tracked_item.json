@@ -10,8 +10,15 @@
   "document_type",
   "vendor",
   "column_break_meta",
+  "issue_date",
   "expiry_date",
-  "status"
+  "status",
+  "section_break_people",
+  "owner_person",
+  "column_break_people",
+  "assignee",
+  "section_break_notes",
+  "notes"
  ],
  "fields": [
   {
@@ -42,6 +49,11 @@
    "fieldtype": "Column Break"
   },
   {
+   "fieldname": "issue_date",
+   "fieldtype": "Date",
+   "label": "Issue Date"
+  },
+  {
    "fieldname": "expiry_date",
    "fieldtype": "Date",
    "in_list_view": 1,
@@ -55,6 +67,39 @@
    "label": "Status",
    "options": "Active\nExpiring Soon\nExpired",
    "read_only": 1
+  },
+  {
+   "fieldname": "section_break_people",
+   "fieldtype": "Section Break",
+   "label": "People"
+  },
+  {
+   "default": "__user",
+   "fieldname": "owner_person",
+   "fieldtype": "Link",
+   "label": "Owner",
+   "options": "User",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_people",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "assignee",
+   "fieldtype": "Link",
+   "label": "Assignee",
+   "options": "User"
+  },
+  {
+   "fieldname": "section_break_notes",
+   "fieldtype": "Section Break",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Text",
+   "label": "Notes"
   }
  ],
  "index_web_pages_for_search": 1,

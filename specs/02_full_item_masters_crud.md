@@ -77,6 +77,16 @@ and it lists/detail-renders correctly. Next: the reminder engine acts on the rul
   - _Dev-serve note:_ `serve_default_site: true` (default `v16.local`) means
     `bench serve` won't route by host — use `bench --site renew.local serve
     --port <p>` to browser-check this app.
-- **Remaining slices:** owner_person/assignee/issue_date/notes/attachments +
-  `reminder_rules` child table (with Reminder Rule DocType); create/edit form;
-  detail page.
+- **Slice 2 — scalar fields + detail page (2026-07-09):** Added `issue_date`
+  (Date), `owner_person` (Link User, reqd, `default: __user` so REST seeds fill
+  the session user), `assignee` (Link User) and `notes` (Text) to Tracked Item,
+  laid out with People/Notes section breaks. New SPA route `/items/:id`
+  (`TrackedItem.vue`, `createDocumentResource`) renders every field info-only;
+  the list's Title cell is now a `RouterLink` into detail. Controller test
+  `test_item_people_and_notes_round_trip` covers the new fields; Playwright gains
+  a list→detail navigation spec. Also fixed the pre-existing list spec: frappe-ui
+  `ListView` renders rows as `<button>`, so `[role="row"]` matched nothing —
+  switched to `locator('button', {hasText})`.
+  - _Detail tabs:_ Renewals/Reminders/Audit tabs still deferred to Phases 3–4.
+- **Remaining slices:** file attachments + `reminder_rules` child table (with
+  Reminder Rule DocType); create/edit form.

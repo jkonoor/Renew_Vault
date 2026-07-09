@@ -55,16 +55,29 @@ test.describe('Tracked Items list', () => {
 			page.getByRole('heading', { name: 'Tracked Items' }),
 		).toBeVisible();
 
-		const activeRow = page.locator('[role="row"]', { hasText: activeTitle });
+		const activeRow = page.locator('button', { hasText: activeTitle });
 		await expect(activeRow).toBeVisible();
 		await expect(activeRow.getByText('Active', { exact: true })).toBeVisible();
 
-		const expiringRow = page.locator('[role="row"]', {
+		const expiringRow = page.locator('button', {
 			hasText: expiringTitle,
 		});
 		await expect(expiringRow).toBeVisible();
 		await expect(
 			expiringRow.getByText('Expiring Soon', { exact: true }),
 		).toBeVisible();
+	});
+
+	test('opens the detail page from a list row', async ({ page }) => {
+		await page.goto('/renew_vault');
+		await page.waitForLoadState('networkidle');
+
+		await page.getByRole('link', { name: activeTitle }).click();
+		await expect(page).toHaveURL(/\/items\/.+/);
+		await expect(
+			page.getByRole('heading', { name: activeTitle }),
+		).toBeVisible();
+		await expect(page.getByText('Active', { exact: true })).toBeVisible();
+		await expect(page.getByText('Owner')).toBeVisible();
 	});
 });
