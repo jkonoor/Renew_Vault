@@ -1,3 +1,5 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import { expect, Page, test } from '@playwright/test';
 import { createDoc, deleteDoc } from '../helpers/frappe';
 
@@ -230,5 +232,47 @@ test.describe('Edit Tracked Item', () => {
 
 		await expect(page).toHaveURL(new RegExp(`/items/${created[0]}$`));
 		await expect(page.getByText('No reminder rules yet.')).toBeVisible();
+	});
+});
+
+test.describe('Attachments', () => {
+	const created: string[] = [];
+	const stamp = Date.now();
+	const itemTitle = `E2E Attach ${stamp}`;
+	const fileName = `e2e-attachment-${stamp}.txt`;
+	const filePath = path.join(__dirname, fileName);
+
+	test.beforeAll(async ({ request }) => {
+		created.push(
+			(
+				await createDoc<{ name: string }>(request, DOCTYPE, {
+					title: itemTitle,
+					expiry_date: isoDaysFromNow(100),
+				})
+			).name,
+		);
+		fs.writeFileSync(filePath, 'e2e attachment contents');
+	});
+
+	test.afterAll(async ({ request }) => {
+		fs.rmSync(filePath, { force: true });
+		for (const name of created) {
+			await deleteDoc(request, DOCTYPE, name).catch(() => {});
+		}
+	});
+
+	test('uploads and removes a file attachment from the detail page', async ({
+		page,
+	}) => {
+		await page.goto(`/renew_vault/items/${created[0]}`);
+		await page.waitForLoadState('networkidle');
+
+		await expect(page.getByText('No attachments yet.')).toBeVisible();
+
+		await page.locator('input[type="file"]').setInputFiles(filePath);
+		await expect(page.getByText(fileName)).toBeVisible();
+
+		await page.getByRole('button', { name: 'Remove attachment' }).click();
+		await expect(page.getByText('No attachments yet.')).toBeVisible();
 	});
 });

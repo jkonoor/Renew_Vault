@@ -149,4 +149,15 @@ and it lists/detail-renders correctly. Next: the reminder engine acts on the rul
     Playwright's `getByRole('button', { name: ... })` timed out. Fixed by
     using Button's own `icon`/`label` props (`icon="x" label="Remove
     reminder rule"`) instead of nesting a manual `FeatherIcon` + `aria-label`.
-  - **Remaining slice:** file attachments.
+- **Slice 7 — file attachments (2026-07-09):** New `ItemAttachments.vue`
+  component on the detail page, listing files via `frappe.client.get_list`
+  on the core `File` doctype (filtered by `attached_to_doctype`/
+  `attached_to_name`) and uploading via frappe-ui's `FileUploader`
+  (`/api/method/upload_file`, standard REST). Remove uses
+  `createListResource`'s built-in `.delete` action
+  (`frappe.client.delete`), which also drives the list refresh on
+  success. No DocType change — Frappe's native file-attachment relation
+  needs no field on Tracked Item, per spec. New E2E case (upload → shows
+  filename → remove → empty state), real-browser screenshot verified,
+  console error-free.
+  - Phase 2 is now feature-complete per this spec.

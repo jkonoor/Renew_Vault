@@ -6,7 +6,7 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
 | Phase | Spec | Status |
 |---|---|---|
 | 1 — Tracer bullet (Tracked Item + status + SPA list) | `specs/01_tracer_bullet_tracked_item.md` | ☑ Done |
-| 2 — Full item + masters + CRUD UI | `specs/02_full_item_masters_crud.md` | ◐ In progress |
+| 2 — Full item + masters + CRUD UI | `specs/02_full_item_masters_crud.md` | ☑ Done |
 | 3 — Reminders + escalation (daily job) | `specs/03_reminders_escalation.md` | ☐ Not started |
 | 4 — Renewals + actions + dashboard | `specs/04_renewals_actions_dashboard.md` | ☐ Not started |
 | 5 — RBAC + polish + tests | `specs/05_rbac_polish_tests.md` | ☐ Not started |
@@ -48,4 +48,11 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   `aria-label` gets clobbered by the component's own `:aria-label="label"`
   binding — switched to the `icon`/`label` props instead. Extended E2E specs
   (create/edit assertions) + one new dedicated remove-rule case (7 green) +
-  real-browser screenshot verified. File attachments remain.
+  real-browser screenshot verified.
+- 2026-07-09 — Phase 2 slice 7: file attachments on the detail page
+  (`ItemAttachments.vue`) — list via `frappe.client.get_list` on the core
+  `File` doctype, upload via frappe-ui's `FileUploader`
+  (`/api/method/upload_file`), remove via `createListResource`'s built-in
+  `.delete`. No DocType change — native Frappe attachments need no field.
+  New E2E case (8 green) + real-browser screenshot verified, no console
+  errors. **Phase 2 complete.**
