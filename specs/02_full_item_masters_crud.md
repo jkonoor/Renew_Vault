@@ -116,5 +116,21 @@ and it lists/detail-renders correctly. Next: the reminder engine acts on the rul
     `@click` handler.
   - Reminder-rule row editing and `/items/:id/edit` (updating an existing
     item) are still deferred — this slice only covers create.
-- **Remaining slices:** file attachments; edit form (incl. child-table editor
-  for reminder rules).
+- **Slice 5 — edit form (2026-07-09):** New `/items/:id/edit` route
+  (`EditTrackedItem.vue`), reusing the create form's field layout but bound
+  directly to `createDocumentResource`'s reactive `item.doc` (no separate
+  `form` object) and saved via its built-in `.save()` action
+  (`frappe.client.set_value`). An "Edit" button on the detail page
+  (`TrackedItem.vue`) routes here via frappe-ui `Button`'s `:route` prop —
+  matches the existing "New" button pattern and avoids nesting an anchor
+  inside a button (a pattern flagged in an earlier review). New E2E spec
+  ("edits an item from its detail page and persists the change") + real-browser
+  screenshots verified. Reminder-rule row editing and file attachments remain
+  deferred.
+  - _Verified live:_ editing a handful of legacy Phase-1 seed rows on
+    `renew.local` that predate the `owner_person` field fails with a clean
+    `MandatoryError` banner (not a crash) — a known, already-documented gap
+    (see the `f66949a` review's "Notes" section) affecting only that stale
+    dev-site data, not items created via the New form or REST (which always
+    get `owner_person` defaulted at insert). No fix needed for this slice.
+- **Remaining slices:** file attachments; reminder-rule row editor.

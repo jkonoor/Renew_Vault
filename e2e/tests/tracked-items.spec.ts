@@ -169,3 +169,45 @@ test.describe('Create Tracked Item', () => {
 		await expect(createButton).toBeEnabled();
 	});
 });
+
+test.describe('Edit Tracked Item', () => {
+	const created: string[] = [];
+	const stamp = Date.now();
+	const originalTitle = `E2E Editable ${stamp}`;
+	const updatedTitle = `E2E Edited ${stamp}`;
+
+	test.beforeAll(async ({ request }) => {
+		created.push(
+			(
+				await createDoc<{ name: string }>(request, DOCTYPE, {
+					title: originalTitle,
+					expiry_date: isoDaysFromNow(200),
+				})
+			).name,
+		);
+	});
+
+	test.afterAll(async ({ request }) => {
+		for (const name of created) {
+			await deleteDoc(request, DOCTYPE, name).catch(() => {});
+		}
+	});
+
+	test('edits an item from its detail page and persists the change', async ({
+		page,
+	}) => {
+		await page.goto(`/renew_vault/items/${created[0]}`);
+		await page.waitForLoadState('networkidle');
+
+		await page.getByRole('button', { name: 'Edit' }).click();
+		await expect(page).toHaveURL(/\/items\/.+\/edit$/);
+
+		await page.getByLabel('Title').fill(updatedTitle);
+		await page.getByLabel('Notes').fill('Updated by Playwright');
+		await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+		await expect(page).toHaveURL(new RegExp(`/items/${created[0]}$`));
+		await expect(page.getByRole('heading', { name: updatedTitle })).toBeVisible();
+		await expect(page.getByText('Updated by Playwright')).toBeVisible();
+	});
+});

@@ -36,3 +36,8 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   submitted early — both fixed. New E2E spec (4 green) + controller tests (5
   green) + real-browser screenshot verified. Edit form + reminder-rule editor
   + file attachments remain.
+- 2026-07-09 — Phase 2 slice 5: `/items/:id/edit` form (`EditTrackedItem.vue`),
+  bound directly to `createDocumentResource`'s `item.doc` and saved via its
+  `.save()` action; "Edit" button added to the detail page. No schema/backend
+  changes. New E2E spec (6 green) + real-browser screenshot verified.
+  Reminder-rule row editor + file attachments remain.

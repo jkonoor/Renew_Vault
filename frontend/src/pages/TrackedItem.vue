@@ -1,5 +1,5 @@
 <script setup>
-import { createDocumentResource } from "frappe-ui";
+import { Badge, Button, createDocumentResource } from "frappe-ui";
 
 const props = defineProps({ id: { type: String, required: true } });
 
@@ -34,6 +34,7 @@ const fields = [
 		<div class="mb-6 mt-2 flex items-center gap-3">
 			<h1 class="text-xl font-semibold text-ink-gray-9">{{ item.doc.title }}</h1>
 			<Badge :theme="STATUS_THEME[item.doc.status] || 'gray'">{{ item.doc.status }}</Badge>
+			<Button label="Edit" :route="{ path: `/items/${id}/edit` }" />
 		</div>
 		<dl class="grid max-w-2xl grid-cols-[10rem_1fr] gap-y-3">
 			<template v-for="field in fields" :key="field.key">
