@@ -5,6 +5,179 @@ each iteration and fixes any open (⚠️ CHANGES REQUESTED) findings before new
 
 ---
 
+## 2026-07-09 — `57087f3` feat(reminders): add Reminder Log + daily pre-expiry reminder job
+
+**Status: ✅ RESOLVED** — the blocking finding below was fixed in a follow-up
+iteration; everything else in the original review checked out live.
+
+**Resolution:** `renew_vault/renew_vault/doctype/reminder_log/reminder_log.py`
+now has an `on_trash` hook raising `frappe.throw("Reminder Log is
+immutable")`, so deletes are blocked the same way updates already were.
+Also flipped `"delete": 1` to `"delete": 0` in
+`reminder_log.json`'s `permissions` block so the Desk UI never even offers a
+delete action. Added `test_reminder_log_cannot_be_deleted` alongside the
+existing `test_reminder_log_is_immutable` in
+`renew_vault/tests/test_reminders.py`; verified it fails pre-fix
+(`frappe.delete_doc` succeeds silently) and passes post-fix by temp-reverting
+`on_trash`, then confirmed live via `bench console` that
+`frappe.delete_doc("Reminder Log", ...)` now raises `ValidationError` even
+for Administrator (who bypasses DocType permissions, which is why the
+`on_trash` hook — not just the permission flip — is the actual fix). Full
+suite green (12/12) afterward.
+
+### Verified live
+- `bench --site renew.local run-tests --app renew_vault` → **11 passed** (5 new
+  reminder tests + 6 pre-existing, no regressions).
+- `bench --site renew.local execute renew_vault.reminders.run_daily` against a
+  real `Tracked Item` (`expiry_date` = today + 7, one `days_before: 7` rule,
+  no `assignee` → falls back to `owner_person`): first run wrote one
+  `Reminder Log` row, `status = Failed`, `error = "Please setup default
+  outgoing Email Account from Tools > Email Account"` — matches the commit
+  message's claim exactly (this dev site genuinely has no outgoing Email
+  Account). Re-running the job immediately added **zero** new rows —
+  same-day dedup confirmed idempotent, live.
+- E2E: found the shared multi-tenant server on `:8004` doesn't do Host-header
+  site routing in this environment (`DoesNotExistError: DocType ... not
+  found` for *every* `renew_vault` doctype, including pre-existing ones like
+  `Vendor` — a pre-existing environment issue, not caused by this diff).
+  Reused the dedicated `bench --site renew.local serve --port 8020` from the
+  prior two reviews instead:
+  `BASE_URL=http://127.0.0.1:8020 npx playwright test` → **9/9 passed**,
+  including the new `Reminder Audit Log` case
+  (`e2e/tests/tracked-items.spec.ts:291-333`).
+- `npm run build` in `frontend/` succeeds, no warnings besides an unrelated
+  third-party `reka-ui`/`@vueuse` pure-annotation notice.
+- Cleaned up all live test data (`Tracked Item`, `Reminder Log`) created
+  during verification.
+
+### Findings
+
+1. **`renew_vault/renew_vault/doctype/reminder_log/reminder_log.json:88-98`
+   — "immutable audit" only blocks updates, not deletes.**
+   `reminder_log.py`'s `before_save` guard (`if not self.is_new(): frappe.throw(...)`)
+   only fires on save/update. The DocType's `permissions` block grants
+   `"delete": 1` to `System Manager`, and there is no `before_delete`/`on_trash`
+   guard. Verified live: `frappe.delete_doc("Reminder Log", name)` from
+   `bench console` deletes a row with no error. Both the commit message
+   ("immutable audit, before_save guard blocks updates") and the spec
+   (`specs/03_reminders_escalation.md`: "**Reminder Log** (immutable audit)")
+   describe this as a tamper-evident audit trail, but any System Manager can
+   currently delete individual rows via the Desk UI or API, defeating that
+   guarantee. Fix: add a `before_delete`/`on_trash` guard raising
+   `frappe.throw`, or explicitly drop `delete` from the DocType's permissions
+   (`"delete": 0`) if row deletion should never be permitted at all — mirror
+   whichever the spec's escalation slice actually needs. Add a regression
+   test alongside the existing `test_reminder_log_is_immutable` (which only
+   covers update).
+
+### Non-blocking notes
+1. `renew_vault/reminders.py:52-70` (`_send`) — if `frappe.sendmail` succeeds
+   but the subsequent `enqueue_create_notification` call throws (e.g. a
+   transient Redis hiccup), the whole attempt is logged `status = "Failed"`
+   with the notification's error, even though the email itself went out.
+   Low probability, but the audit trail would then misreport a successful
+   send as failed. Consider logging the two halves' outcomes independently
+   if this matters for the next slice (escalation reuses this same `_send`
+   path per the spec).
+2. `renew_vault/reminders.py:9-15` (`run_daily`) — `frappe.get_all("Tracked
+   Item", pluck="name")` then a full `frappe.get_doc` per item, no
+   batching/limit. Fine at tracer-bullet scale; flagging since the next
+   phase (escalation) will iterate on this same loop and item counts may
+   grow.
+3. Permissions on `Tracked Item` / `Reminder Log` / `Vendor` / `Document Type`
+   are all System-Manager-only across the app — consistent with the rest of
+   the codebase and explicitly deferred to Phase 5 (RBAC) per `PROGRESS.md`,
+   not a regression introduced by this commit.
+
+### Correctness & spec fit
+Matches the as-built note in `specs/03_reminders_escalation.md`: pre-expiry
+sends only, `Reminder Log` DocType, daily scheduler wiring, Audit section on
+the item detail page. Recompute-status, escalation, and `RenewVault Settings`
+are genuinely out of scope for this slice as documented — correctly deferred,
+not silently dropped.
+
+### Frontend/backend sync
+`ItemAuditLog.vue` mirrors the sibling `ItemAttachments.vue` pattern exactly
+(`createListResource`, filtered list, empty-state message) and surfaces every
+field written by `_log()` (`rule_days_before`, `sent_on`, `recipient`,
+`channel`, `status`, `error`) — no gap.
+
+### Tests
+5 new backend tests cover dedup, no-match day, send failure, and update
+immutability — all genuine (verified live, not just re-reading the diff). The
+new E2E case is real and passes. Missing: a regression test for the delete
+gap in Finding 1.
+
+---
+
+## 2026-07-09 — `56ff69e` fix(items): upload Tracked Item attachments as private files
+
+**Status: ✅ DONE** — no blocking issues. Fix independently re-verified live;
+matches and closes the critical finding from the `ec16042` review.
+
+### Verified live
+- Confirmed the fix at the source: `frontend/node_modules/frappe-ui/src/utils/fileUploadHandler.ts:106`
+  does `form_data.append('is_private', options.private || false ? '1' : '0')` —
+  passing `private: true` in `upload-args` is exactly the right key to flip.
+- `bench --site renew.local run-tests --app renew_vault` → **6 passed** (no
+  backend change in this commit, as claimed).
+- `npm run build` in `frontend/` succeeds.
+- Ran the new Attachments E2E case against the already-running
+  `bench --site renew.local serve --port 8020`:
+  `BASE_URL=http://127.0.0.1:8020 npx playwright test -g "Attachments"` →
+  **2 passed**. Full suite: **8/8 passed**.
+- **Temp-reverted** `ItemAttachments.vue` to its pre-fix content, rebuilt the
+  frontend, and re-ran the same spec: the new `is_private` assertion **failed**
+  (`Expected: 1, Received: 0`) exactly as the commit message claims — the test
+  genuinely tests the fix. Restored the fix, rebuilt, re-ran full suite → 8/8
+  green again. Confirmed git status clean afterward (no stray diffs left from
+  the revert cycle).
+- Reproduced the original vulnerability's exact repro end-to-end: created a
+  `Tracked Item`, uploaded a file via `POST /api/method/upload_file` with
+  `is_private=1` (the same payload the fixed frontend now sends) → File doc
+  came back `is_private: 1`, `file_url: /private/files/...`. Unauthenticated
+  `curl` on that URL → **403** (was **200** pre-fix per the original review).
+  Authenticated `curl` with a session cookie → **200**. Cleaned up the repro
+  doc/file afterward.
+- Grepped the whole frontend for other `FileUploader`/`upload_file` call
+  sites — `ItemAttachments.vue` is the only one, so the fix has full coverage;
+  no sibling component needs the same patch.
+
+### Correctness & spec fit
+This is a QA-driven security fix, not a new spec slice — correctly scoped to
+just the finding from the `ec16042` review, consistent with how `559dd91`
+handled the same kind of fix (reconciled via `REVIEWS.md`, no `PROGRESS.md`
+entry needed).
+
+### Security & data
+The one-line change (`ItemAttachments.vue:40`) is the complete, correct fix —
+verified against both the client-side key `frappe-ui` reads and the actual
+server-side permission behavior it now triggers. No other endpoint or
+component shares the vulnerable pattern.
+
+### Frontend/backend sync
+N/A — no backend fields changed.
+
+### Tests
+The new assertion in `e2e/tests/tracked-items.spec.ts:276-285` is a genuine
+regression test — independently confirmed it fails without the fix and
+passes with it.
+
+### Advisories (non-blocking, carried over from `ec16042`)
+1. No delete confirmation on "Remove attachment" (`ItemAttachments.vue:30-35`).
+2. `FileUploader`'s `error`/`message` slot props aren't surfaced, so a failed
+   upload gives no visible feedback (`ItemAttachments.vue:43`).
+3. New, minor: any attachments uploaded during the short window the buggy
+   code was live (between `ec16042` and this fix) would still have
+   `is_private = 0` on disk/DB and remain publicly reachable by URL — this fix
+   only changes behavior for *new* uploads. Not applicable to this dev/test
+   site (no real user data existed in that window), but worth a one-time
+   `bench console` sweep (`frappe.db.set_value("File", ..., "is_private", 1)`
+   for any `File` rows with `attached_to_doctype = "Tracked Item"` and
+   `is_private = 0`) before this ships anywhere with real data.
+
+---
+
 ## 2026-07-09 — `ec16042` feat(items): add file attachments to Tracked Item detail page
 
 **Status: ✅ RESOLVED** — blocking finding fixed in follow-up commit

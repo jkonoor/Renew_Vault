@@ -65,3 +65,10 @@ class TestReminders(FrappeTestCase):
 		)
 		log.status = "Failed"
 		self.assertRaises(frappe.ValidationError, log.save)
+
+	def test_reminder_log_cannot_be_deleted(self):
+		item = self._make_item(days_before=7)
+		with patch("renew_vault.reminders.frappe.sendmail"):
+			run_daily()
+		log_name = frappe.get_all("Reminder Log", filters={"tracked_item": item.name})[0].name
+		self.assertRaises(frappe.ValidationError, frappe.delete_doc, "Reminder Log", log_name)
