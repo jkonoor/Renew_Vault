@@ -5,6 +5,297 @@ each iteration and fixes any open (⚠️ CHANGES REQUESTED) findings before new
 
 ---
 
+## 2026-07-09 — `ec16042` feat(items): add file attachments to Tracked Item detail page
+
+**Status: ✅ RESOLVED** — blocking finding fixed in follow-up commit
+(`ItemAttachments.vue` now uploads with `private: true`); everything else in
+the original review checked out live.
+
+**Resolution:** `frontend/src/components/ItemAttachments.vue` now passes
+`private: true` in `FileUploader`'s `upload-args`, so uploads route through
+Frappe's private-file path (permission-checked on every read via
+`attached_to_doctype`/`attached_to_name`) instead of the public static-asset
+path. Added a regression assertion in
+`e2e/tests/tracked-items.spec.ts` (`Attachments` describe block) that fetches
+the created `File` doc via REST and asserts `is_private === 1`. Verified the
+test fails pre-fix (`is_private: 0`) and passes post-fix by temp-reverting
+the one-line change; full E2E spec (8/8) and backend suite (6/6) green
+afterward. Non-blocking advisories from the original review (no delete
+confirmation, no upload-error surfacing) remain open, tracked below for
+awareness — not blocking.
+
+### Verified live
+- `bench --site renew.local run-tests --app renew_vault` → **6 passed**, unaffected
+  as claimed (no backend change in this commit).
+- `npm run build` in `frontend/` succeeds.
+- Same DNS/routing issue as the prior review (`renew.local` doesn't resolve and
+  the shared `:8000` server doesn't do Host-based routing here). Reused the
+  dedicated `bench --site renew.local serve --port 8020` from the last review
+  and ran the new spec against it:
+  `BASE_URL=http://127.0.0.1:8020 npx playwright test -g "Attachments"` →
+  **2 passed** (setup + the new upload/remove case).
+- Reproduced the exact upload path the frontend drives
+  (`POST /api/method/upload_file` with `doctype`/`docname` and no `private`
+  key, i.e. what `frappe-ui`'s `FileUploadHandler` sends by default —
+  `form_data.append('is_private', options.private || false ? '1' : '0')` in
+  `frontend/node_modules/frappe-ui/src/utils/fileUploadHandler.ts:106`)
+  directly against the live site, then fetched the resulting file with a
+  cookie-less `curl`: **200 OK**, full file content returned, no
+  authentication or permission check at all. Test docs cleaned up after.
+
+### Correctness & spec fit
+Matches slice 7 in `specs/02_full_item_masters_crud.md`: list via
+`frappe.client.get_list` on core `File` (filtered by
+`attached_to_doctype`/`attached_to_name`), upload via `FileUploader`, remove
+via `createListResource`'s `.delete`. No DocType change, as claimed — correct,
+since Frappe's native file-attachment relation needs no field.
+
+### Security & data — 🔴 blocking
+1. **Critical — `frontend/src/components/ItemAttachments.vue:9-15`** — the
+   `FileUploader`'s `upload-args` is `{ doctype: 'Tracked Item', docname }`
+   only; it never sets `private: true`. `frappe-ui`'s upload handler defaults
+   `is_private` to `0` whenever `options.private` is falsy
+   (`fileUploadHandler.ts:106`), and the server-side `upload_file` handler
+   just does `cint(is_private)` with no override
+   (`apps/frappe/frappe/handler.py:151,214`). So **every** attachment on a
+   Tracked Item — the app's core purpose is tracking contracts, licenses,
+   vendor agreements with expiry dates — is saved as a **public** File
+   (`file_url` like `/files/<name>`), which Frappe serves as a static asset
+   with **zero permission or session check** (confirmed live: unauthenticated
+   `curl` on the exact URL returned the file body with `200 OK`). This
+   completely bypasses the DocType's own permission model (currently
+   restricted to `System Manager` only) — anyone who can guess or intercept
+   the URL, including an unauthenticated visitor if the site is reachable
+   from outside, can read any uploaded document.
+   **Fix:** pass `:upload-args="{ doctype: 'Tracked Item', docname, private: true }"`
+   in `ItemAttachments.vue`, and add a regression test (e.g. a Python
+   controller/API test — or extend the Playwright spec to assert
+   the created `File.is_private == 1`, since the current E2E spec never
+   checks this) so this can't regress silently.
+
+### Frontend/backend sync
+N/A — no new backend fields.
+
+### Tests
+The new E2E case (`e2e/tests/tracked-items.spec.ts:237-278`) exercises the
+happy path (upload → visible → remove → empty state) but does not assert
+`is_private`, so it passes even with the leak above — it would not catch a
+regression of the fix. See fix note above.
+
+### Findings (non-blocking, for awareness)
+
+1. **Low — `frontend/src/components/ItemAttachments.vue:17-31`** — clicking
+   the "Remove attachment" (`x`) button deletes the `File` doc immediately via
+   `files.delete.submit(name)`, with no confirmation step. Unlike
+   `ReminderRulesEditor`'s remove (which only edits an in-memory array before
+   the form is submitted, fully reversible), this is an immediate, irreversible
+   delete of a persisted, already-uploaded document. A single mis-click loses
+   the file permanently. Consider a confirm dialog before submit.
+2. **Low — `frontend/src/components/ItemAttachments.vue:44`** — the
+   `FileUploader` default slot destructures only `{ openFileSelector,
+   uploading, progress }`, not `error`/`message`. If an upload fails (size
+   limit, disallowed mime type for a non-desk user, network error), the
+   button just stops showing "Uploading…%" with no visible error — the user
+   has no indication anything went wrong. Surface `error` in the template.
+
+---
+
+## 2026-07-09 — `a3e20e7` feat(items): add reminder-rule row editor to create/edit forms
+
+**Status: ✅ DONE** — no blocking issues. Two low-severity advisories below.
+
+### Verified live
+- `bench --site renew.local run-tests --app renew_vault` → **6 passed** (no
+  backend changes in this commit, as claimed).
+- `npm run build` in `frontend/` succeeds; emits a dedicated
+  `ReminderRulesEditor-*.js`/`.css` chunk.
+- The shared `:8000` server still doesn't route `renew.local` by Host header
+  (`serve_default_site: true`), and this sandbox's `/etc/hosts` has no
+  `renew.local` entry either, so DNS resolution for the hostname itself failed
+  on top of that. Started a dedicated `bench --site renew.local serve --port
+  8020` and ran the full spec against it by IP:
+  `BASE_URL=http://127.0.0.1:8020 npx playwright test e2e/tests/tracked-items.spec.ts`
+  → **7 passed**, including the new "removes a reminder rule from the edit
+  form" case and the extended create/edit round-trip assertions.
+- Confirmed the `Button` `aria-label` diagnosis in the commit message directly
+  against the installed `frappe-ui` source
+  (`frontend/node_modules/frappe-ui/src/components/Button/Button.vue:15,19`):
+  `v-bind="$attrs"` is applied before `:aria-label="label"` in the template, so
+  a manually-passed `aria-label` attr is indeed clobbered whenever `label` is
+  unset — the fix (using `icon`/`label` props instead) is correct and matches
+  the framework's actual behavior, not a misdiagnosis.
+
+### Correctness & spec fit
+Matches slice 6 in `specs/02_full_item_masters_crud.md`: a shared
+`ReminderRulesEditor.vue` (add/edit/remove rows, emits a replacement array),
+wired into both create and edit forms, reusing the existing `reminder_rules`
+Table field and REST round-trip from slice 3. No DocType/backend changes, as
+claimed.
+
+### Security & data
+No new endpoints or permission surface — the component only reshapes an array
+already present in `form`/`item.doc`, sent through the existing
+`frappe.client.insert` / `.save()` paths with standard Frappe permission
+checks.
+
+### Frontend/backend sync
+N/A — no new backend fields in this commit.
+
+### Tests
+E2E coverage is solid: create-with-rule, edit-and-rename-rule, and a dedicated
+remove-rule case, all passing live (see above).
+
+### Findings (non-blocking)
+
+1. **Low — `frontend/src/components/ReminderRulesEditor.vue:29`** — the `v-for`
+   key mixes a stable key for persisted rows (`rule.name`) with a positional
+   key for new, unsaved rows (`index`): `:key="rule.name || index"`. Scenario:
+   an item has two persisted rules (`name: "abc"`, `name: "def"`) plus a
+   freshly-added third row (no `name` yet, keyed `2`). Remove the *first*
+   persisted row before saving — the freshly-added row's index shifts from `2`
+   to `1`, colliding with the second persisted row's old positional slot in
+   Vue's diff, which can reuse/mismatch DOM nodes (e.g. an in-progress
+   `FormControl` value in the wrong row) until the next full re-render. Not
+   caught by the current E2E cases, which only ever have a single row present.
+   Suggested fix: key new rows with a stable client-side id (e.g.
+   `crypto.randomUUID()` generated in `addRule()`) instead of `index`.
+2. **Low — `renew_vault/renew_vault/doctype/reminder_rule/reminder_rule.json:17`
+   / `frontend/src/components/ReminderRulesEditor.vue`** — `days_before` is
+   backend-`reqd`, but the row editor has no client-side required indicator or
+   validation. Scenario: click "Add Reminder Rule", leave "Days before" blank,
+   click Create/Save — the request round-trips to the server before failing
+   with a `MandatoryError`, surfaced via the existing `ErrorMessage` banner (no
+   crash, consistent with the same deferred pattern already documented for
+   `owner_person` in the slice 5 review), but it's an avoidable round-trip and
+   a slightly confusing error ("Days Before Expiry" vs. the row UI's "Days
+   before" placeholder) for a check that could be caught inline. Not blocking
+   for this slice; worth a `required` marker on the field the next time this
+   component is touched.
+
+---
+
+## 2026-07-09 — `992115e` feat(items): add Tracked Item edit form (Phase 2 slice 5)
+
+**Status: ✅ DONE** — no blocking issues. One low-severity advisory below.
+
+### Verified live
+- `bench --site renew.local run-tests --app renew_vault` → **6 passed** (no
+  backend changes in this commit, as the commit message claims).
+- `npm run build` in `frontend/` succeeds; `EditTrackedItem-*.js` chunk emitted
+  alongside the existing route chunks.
+- The shared `:8000` server doesn't route `renew.local` by Host header
+  (`serve_default_site: true`), so per the note already in
+  `specs/02_full_item_masters_crud.md`, started a dedicated
+  `bench --site renew.local serve --port 8010` and ran the full spec:
+  `BASE_URL=http://localhost:8010 npx playwright test e2e/tests/tracked-items.spec.ts`
+  → **6 passed**, incl. the new "edits an item from its detail page and
+  persists the change" case.
+- Drove the create → detail → Edit → save round-trip by hand in a real
+  Chromium session (screenshot confirmed): title and notes updates persist and
+  render back on the detail page.
+- Went further than the shipped test and exercised the four Link/Autocomplete
+  fields the shipped edit spec never touches: created an item with
+  `document_type`/`vendor` set, opened `/edit`, and confirmed the existing
+  linked values render correctly in the Autocomplete inputs (not blank) —
+  `createDocumentResource`'s raw string doc values display fine, no
+  object-wrapping needed. Then changed `vendor` to a different record and
+  saved — the new value persisted and the old one was gone from the detail
+  page. Link field editing works correctly end-to-end even though nothing in
+  the E2E suite currently checks it (see advisory below).
+- Reproduced the commit's "legacy item missing `owner_person` fails cleanly on
+  edit" claim directly: forced a `Tracked Item` to `owner_person = ""` via
+  `frappe.db.set_value` (simulating pre-slice-2 data), then edited its title
+  through the UI and saved — got a clean `ErrorMessage` banner ("Error: Value
+  missing for Tracked Item: Owner"), no crash, no stack trace leak. Confirmed
+  this is inherent to Frappe's mandatory-field validation running on `doc.save()`
+  regardless of what the frontend sends (any edit of that doc — even via
+  `bench console` — would hit the same check), not something this slice's
+  full-doc `.save()` payload uniquely causes. Matches the commit message's own
+  characterization as a known, non-regressing gap.
+
+### Correctness & spec fit
+Matches the slice 5 description in `specs/02_full_item_masters_crud.md` and
+`PROGRESS.md` exactly: new `/items/:id/edit` route, bound directly to
+`item.doc`, saved via `.save()` → `frappe.client.set_value`, "Edit" button via
+`:route` (not a nested anchor). No DocType/backend changes, as claimed. The
+`Badge` import added to `TrackedItem.vue` was already unnecessary (it's
+globally registered in `frontend/src/main.js` via `app.component("Badge", …)`)
+but harmless — `Button` needed the explicit import since it isn't globally
+registered, which is the one that actually mattered.
+
+### Security & data
+No new endpoints or permission surface — reuses the existing REST
+`frappe.client.set_value` path with standard Frappe permission checks. No
+unbounded queries introduced (the `useLinkOptions` composable it reuses
+predates this commit).
+
+### Frontend/backend sync
+No new backend fields in this commit — N/A.
+
+### Tests
+- New E2E case ("edits an item from its detail page and persists the change")
+  covers the round-trip via `Title`/`Notes` only.
+- **Advisory (non-blocking):** the edit form renders the same four
+  Link/Autocomplete fields (`document_type`, `vendor`, `owner_person`,
+  `assignee`) as the create form, but the new E2E spec never touches them —
+  only the create-form spec exercises `pickAutocomplete`. I manually verified
+  they work correctly (see above), so this isn't a live bug, just a coverage
+  gap: a future regression in how `EditTrackedItem.vue` binds those fields
+  (e.g. someone "fixing" the raw-string `:model-value` binding to wrap it in an
+  option object) wouldn't be caught by CI. Worth a follow-up case exercising
+  `pickAutocomplete` on the edit form, whenever the reminder-rule editor slice
+  touches this file next.
+
+---
+
+## 2026-07-09 — `559dd91` fix(items): guard against blank expiry date crashing create form
+
+**Status: ✅ DONE** — no blocking issues. One low-severity advisory below.
+
+### Verified live
+- `bench --site renew.local run-tests --app renew_vault` → **6 passed**, incl. the
+  new `test_insert_without_expiry_date_raises_friendly_error`.
+- Temp-reverted `renew_vault/status.py` to its pre-fix content (`git show 559dd91^`)
+  and re-ran the suite: the new test **fails** exactly as claimed, with the raw
+  `ValueError: Invalid isoformat string: 'None'` traceback surfacing through
+  `TrackedItem.validate()` — confirms the test tests the right thing. Restored the
+  fix afterward (`git checkout -- renew_vault/status.py`), suite back to 6/6.
+- Reproduced the fixed behavior directly in `bench --site renew.local console`:
+  inserting a `Tracked Item` with no `expiry_date` now raises
+  `frappe.ValidationError: Expiry Date is required to compute status` — a clean
+  validation error, not a 500 with a traceback leak.
+- Ran the full E2E spec live against `bench --site renew.local serve --port 8005`
+  (`BASE_URL=http://localhost:8005 npx playwright test e2e/tests/tracked-items.spec.ts`)
+  → **5 passed**, incl. the new "disables Create until title and expiry date are
+  filled" case — confirmed the Create button is disabled on load, stays disabled
+  after only Title is filled, and enables once Expiry Date is also filled.
+- Confirmed `compute_status` has exactly one production caller
+  (`TrackedItem.validate`), so the backend guard is a genuine root-cause fix (any
+  future caller — import script, API, Phase 3 reminder engine — is covered), not a
+  patch of just this one form.
+
+### Spec fit
+This is a QA-driven bug fix, not a new spec slice — correctly scoped to just the
+finding from the `594e541` review. `scripts/REVIEWS.md` finding is marked resolved
+with an accurate description of the fix. `PROGRESS.md` wasn't given a new log line
+for this fix, which is consistent with how the repo treats bug-fix commits
+(reviewed and reconciled via `REVIEWS.md` instead) — fine as-is.
+
+### Frontend/backend sync
+N/A — no new backend fields surfaced in this commit.
+
+### Advisories (non-blocking)
+1. **`isValid` only checks for non-empty strings, not whitespace** —
+   `frontend/src/pages/NewTrackedItem.vue:20`. `form.title = "   "` satisfies
+   `!== ""` and enables Create, then hits the backend with a blank-looking title
+   (Frappe doesn't trim `Data` fields either, so this matches existing platform
+   behavior elsewhere in the repo). Not a regression from this fix and not
+   currently exploitable into a crash — just noting it doesn't fully replace a
+   real mandatory-field check. No action needed unless a future slice wants
+   stricter client-side validation.
+
+---
+
 ## 2026-07-09 — `594e541` feat(items): add Tracked Item create form (Phase 2 slice 4)
 
 **Status: ✅ RESOLVED** — the blocking finding below was fixed in a follow-up

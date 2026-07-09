@@ -37,7 +37,7 @@ function removeFile(name) {
 		</ul>
 		<p v-else class="text-sm text-ink-gray-5">No attachments yet.</p>
 		<FileUploader
-			:upload-args="{ doctype: 'Tracked Item', docname }"
+			:upload-args="{ doctype: 'Tracked Item', docname, private: true }"
 			@success="files.reload"
 		>
 			<template #default="{ openFileSelector, uploading, progress }">

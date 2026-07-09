@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { expect, Page, test } from '@playwright/test';
-import { createDoc, deleteDoc } from '../helpers/frappe';
+import { createDoc, deleteDoc, getList } from '../helpers/frappe';
 
 const DOCTYPE = 'Tracked Item';
 
@@ -263,6 +263,7 @@ test.describe('Attachments', () => {
 
 	test('uploads and removes a file attachment from the detail page', async ({
 		page,
+		request,
 	}) => {
 		await page.goto(`/renew_vault/items/${created[0]}`);
 		await page.waitForLoadState('networkidle');
@@ -271,6 +272,17 @@ test.describe('Attachments', () => {
 
 		await page.locator('input[type="file"]').setInputFiles(filePath);
 		await expect(page.getByText(fileName)).toBeVisible();
+
+		const uploaded = await getList<{ name: string; is_private: number }>(
+			request,
+			'File',
+			{
+				fields: ['name', 'is_private'],
+				filters: { attached_to_doctype: DOCTYPE, attached_to_name: created[0] },
+			},
+		);
+		expect(uploaded).toHaveLength(1);
+		expect(uploaded[0].is_private).toBe(1);
 
 		await page.getByRole('button', { name: 'Remove attachment' }).click();
 		await expect(page.getByText('No attachments yet.')).toBeVisible();
