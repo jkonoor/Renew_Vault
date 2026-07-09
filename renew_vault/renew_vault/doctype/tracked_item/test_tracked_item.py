@@ -51,6 +51,10 @@ class TestTrackedItem(FrappeTestCase):
 		self.assertEqual(saved.assignee, "Administrator")
 		self.assertEqual(saved.notes, "Renew via portal")
 
+	def test_insert_without_expiry_date_raises_friendly_error(self):
+		item = frappe.get_doc(doctype="Tracked Item", title="No Expiry")
+		self.assertRaises(frappe.ValidationError, item.insert)
+
 	def test_item_reminder_rules_round_trip(self):
 		item = frappe.get_doc(
 			doctype="Tracked Item",

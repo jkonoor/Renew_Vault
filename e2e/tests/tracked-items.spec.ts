@@ -152,4 +152,20 @@ test.describe('Create Tracked Item', () => {
 		const newName = page.url().split('/').pop();
 		if (newName) created.push(newName);
 	});
+
+	test('disables Create until title and expiry date are filled', async ({
+		page,
+	}) => {
+		await page.goto('/renew_vault/items/new');
+		await page.waitForLoadState('networkidle');
+
+		const createButton = page.getByRole('button', { name: 'Create', exact: true });
+		await expect(createButton).toBeDisabled();
+
+		await page.getByLabel('Title').fill(`E2E Incomplete ${stamp}`);
+		await expect(createButton).toBeDisabled();
+
+		await page.locator('input[type="date"]').nth(1).fill('2027-01-01');
+		await expect(createButton).toBeEnabled();
+	});
 });

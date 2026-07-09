@@ -1,5 +1,5 @@
 <script setup>
-import { reactive } from "vue";
+import { computed, reactive } from "vue";
 import { useRouter } from "vue-router";
 import { Button, ErrorMessage, FormControl, createResource } from "frappe-ui";
 import { useLinkOptions } from "@/composables/useLinkOptions";
@@ -16,6 +16,8 @@ const form = reactive({
 	assignee: "",
 	notes: "",
 });
+
+const isValid = computed(() => form.title !== "" && form.expiry_date !== "");
 
 const documentTypes = useLinkOptions("Document Type");
 const vendors = useLinkOptions("Vendor");
@@ -83,6 +85,7 @@ const createItem = createResource({
 				variant="solid"
 				label="Create"
 				:loading="createItem.loading"
+				:disabled="!isValid"
 				class="w-fit"
 				@click="createItem.submit()"
 			/>

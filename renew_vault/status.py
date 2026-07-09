@@ -1,5 +1,7 @@
 from datetime import date, timedelta
 
+import frappe
+
 ACTIVE = "Active"
 EXPIRING_SOON = "Expiring Soon"
 EXPIRED = "Expired"
@@ -10,6 +12,8 @@ def _as_date(value) -> date:
 
 
 def compute_status(expiry_date, today, expiring_soon_days: int = 30) -> str:
+	if not expiry_date:
+		frappe.throw("Expiry Date is required to compute status")
 	expiry_date, today = _as_date(expiry_date), _as_date(today)
 	if expiry_date < today:
 		return EXPIRED
