@@ -41,5 +41,19 @@ const fields = [
 				<dd class="text-sm text-ink-gray-8">{{ item.doc[field.key] || "—" }}</dd>
 			</template>
 		</dl>
+
+		<div class="mt-8 max-w-2xl">
+			<h2 class="mb-2 text-base font-semibold text-ink-gray-9">Reminder Rules</h2>
+			<ul v-if="item.doc.reminder_rules?.length" class="flex flex-col gap-1">
+				<li
+					v-for="rule in item.doc.reminder_rules"
+					:key="rule.name"
+					class="text-sm text-ink-gray-8"
+				>
+					{{ rule.days_before }} days before{{ rule.label ? ` — ${rule.label}` : "" }}
+				</li>
+			</ul>
+			<p v-else class="text-sm text-ink-gray-5">No reminder rules yet.</p>
+		</div>
 	</div>
 </template>

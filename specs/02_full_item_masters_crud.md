@@ -88,5 +88,13 @@ and it lists/detail-renders correctly. Next: the reminder engine acts on the rul
   `ListView` renders rows as `<button>`, so `[role="row"]` matched nothing —
   switched to `locator('button', {hasText})`.
   - _Detail tabs:_ Renewals/Reminders/Audit tabs still deferred to Phases 3–4.
-- **Remaining slices:** file attachments + `reminder_rules` child table (with
-  Reminder Rule DocType); create/edit form.
+- **Slice 3 — reminder-rule child table (2026-07-09):** Added child DocType
+  `Reminder Rule` (`istable`; `days_before` Int reqd, `label` Data) and the
+  `reminder_rules` Table field on Tracked Item under a Reminder Rules section.
+  Detail page (`TrackedItem.vue`) lists each rule info-only (`N days before —
+  label`, empty-state fallback). Controller test
+  `test_item_reminder_rules_round_trip` and an assertion in the detail E2E spec
+  cover it. Real-browser verified against a dedicated `bench --site renew.local
+  serve` (the shared :8000 server serves the default site).
+- **Remaining slices:** file attachments; create/edit form (child-table editor
+  for reminder rules).

@@ -18,7 +18,9 @@
   "column_break_people",
   "assignee",
   "section_break_notes",
-  "notes"
+  "notes",
+  "section_break_reminders",
+  "reminder_rules"
  ],
  "fields": [
   {
@@ -100,6 +102,17 @@
    "fieldname": "notes",
    "fieldtype": "Text",
    "label": "Notes"
+  },
+  {
+   "fieldname": "section_break_reminders",
+   "fieldtype": "Section Break",
+   "label": "Reminder Rules"
+  },
+  {
+   "fieldname": "reminder_rules",
+   "fieldtype": "Table",
+   "label": "Reminder Rules",
+   "options": "Reminder Rule"
   }
  ],
  "index_web_pages_for_search": 1,

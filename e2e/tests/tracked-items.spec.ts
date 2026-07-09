@@ -27,6 +27,7 @@ test.describe('Tracked Items list', () => {
 				await createDoc<{ name: string }>(request, DOCTYPE, {
 					title: activeTitle,
 					expiry_date: isoDaysFromNow(365),
+					reminder_rules: [{ days_before: 30, label: 'First notice' }],
 				})
 			).name,
 		);
@@ -79,5 +80,8 @@ test.describe('Tracked Items list', () => {
 		).toBeVisible();
 		await expect(page.getByText('Active', { exact: true })).toBeVisible();
 		await expect(page.getByText('Owner')).toBeVisible();
+		await expect(
+			page.getByText('30 days before — First notice'),
+		).toBeVisible();
 	});
 });

@@ -50,3 +50,19 @@ class TestTrackedItem(FrappeTestCase):
 		saved = frappe.get_doc("Tracked Item", item.name)
 		self.assertEqual(saved.assignee, "Administrator")
 		self.assertEqual(saved.notes, "Renew via portal")
+
+	def test_item_reminder_rules_round_trip(self):
+		item = frappe.get_doc(
+			doctype="Tracked Item",
+			title="Domain Registration",
+			expiry_date=add_days(today(), 60),
+			reminder_rules=[
+				{"days_before": 30, "label": "First notice"},
+				{"days_before": 7},
+			],
+		).insert()
+		saved = frappe.get_doc("Tracked Item", item.name)
+		self.assertEqual(len(saved.reminder_rules), 2)
+		self.assertEqual(saved.reminder_rules[0].days_before, 30)
+		self.assertEqual(saved.reminder_rules[0].label, "First notice")
+		self.assertEqual(saved.reminder_rules[1].days_before, 7)

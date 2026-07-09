@@ -24,3 +24,6 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   Title cell links into detail. Controller test for the new fields (4 green) + a
   list→detail E2E; fixed a stale `[role="row"]` selector in the list spec (3 E2E
   green, real-browser verified).
+- 2026-07-09 — Phase 2 slice 3: `Reminder Rule` child DocType + `reminder_rules`
+  Table on Tracked Item; detail page lists rules info-only. Controller round-trip
+  test (5 green) + detail E2E assertion; real-browser screenshot verified.
