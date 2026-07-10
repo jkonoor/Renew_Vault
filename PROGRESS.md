@@ -114,3 +114,16 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   DNS entry here (no root to add one) and `chromium-cli` isn't installed —
   this is an environment gap, not something the previous "browser-verified"
   entries above hit. Renewal History, `renew()`, and the dashboard remain.
+- 2026-07-10 — QA fix: resolved `6dff094`'s review findings
+  (`scripts/REVIEWS.md`) before starting the next slice. E2E Cancel-test
+  seed moved off the `expiring_soon_days` boundary (`30` → `90` days) so it
+  actually renders `Active` before the click; the Cancel button now runs
+  through a native `confirm()` gate (`TrackedItem.vue`'s `confirmCancel()`)
+  instead of firing `item.cancel.submit()` directly, closing the
+  accidental-click risk the spec called for. New E2E case covers the
+  dismiss path. 26/26 backend tests green (unaffected), `yarn build` clean;
+  live E2E run still blocked by the same sandbox DNS gap (chromium is
+  installed now, but `renew.local` still isn't resolvable and Playwright's
+  `APIRequestContext` in `auth.setup.ts` doesn't pick up the config's
+  `--host-resolver-rules` chromium flag) — verified by build + code
+  inspection instead.

@@ -84,3 +84,16 @@ accordingly; the dashboard reflects reality. Next: lock it down with RBAC + poli
   status value.
 - Renewal History DocType, `renew()`, and the dashboard are not part of this
   slice — carried forward to the next iteration.
+
+### QA follow-up (2026-07-10)
+
+- The design's "**Cancel** (confirm)" was implemented as a plain click in
+  the first pass; QA flagged the missing confirmation as a real deviation
+  (sticky + read-only status means a misclick needs backend access to
+  undo). Fixed: the button now calls `confirmCancel()`, gated behind a
+  native `confirm()`.
+- QA also caught the new E2E test seeding its item exactly on the
+  `expiring_soon_days` boundary (30 days out, inclusive comparison in
+  `status.py`), so it would never have actually rendered `Active`. Fixed by
+  seeding 90 days out; added a companion case covering the dialog-dismiss
+  path.

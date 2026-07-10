@@ -245,7 +245,7 @@ test.describe('Cancel Tracked Item', () => {
 			(
 				await createDoc<{ name: string }>(request, DOCTYPE, {
 					title: itemTitle,
-					expiry_date: isoDaysFromNow(30),
+					expiry_date: isoDaysFromNow(90),
 				})
 			).name,
 		);
@@ -257,12 +257,27 @@ test.describe('Cancel Tracked Item', () => {
 		}
 	});
 
+	test('dismissing the confirm dialog leaves the item untouched', async ({
+		page,
+	}) => {
+		await page.goto(`/renew_vault/items/${created[0]}`);
+		await page.waitForLoadState('networkidle');
+
+		page.once('dialog', (dialog) => dialog.dismiss());
+		await expect(page.getByText('Active', { exact: true })).toBeVisible();
+		await page.getByRole('button', { name: 'Cancel' }).click();
+
+		await expect(page.getByText('Active', { exact: true })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Cancel' })).toBeVisible();
+	});
+
 	test('cancels an item from the detail page and hides the Cancel button', async ({
 		page,
 	}) => {
 		await page.goto(`/renew_vault/items/${created[0]}`);
 		await page.waitForLoadState('networkidle');
 
+		page.once('dialog', (dialog) => dialog.accept());
 		await expect(page.getByText('Active', { exact: true })).toBeVisible();
 		await page.getByRole('button', { name: 'Cancel' }).click();
 

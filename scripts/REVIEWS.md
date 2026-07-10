@@ -5,6 +5,107 @@ each iteration and fixes any open (⚠️ CHANGES REQUESTED) findings before new
 
 ---
 
+## 2026-07-10 — `6dff094` feat(items): add sticky Cancel action to Tracked Item (Phase 4 slice 1)
+
+**Status: ✅ RESOLVED** — both findings fixed below.
+
+### Resolution (2026-07-10)
+1. `e2e/tests/tracked-items.spec.ts` — the Cancel test's seed changed from
+   `isoDaysFromNow(30)` to `isoDaysFromNow(90)`, clear of the inclusive
+   `expiring_soon_days` boundary, so the item genuinely renders `Active`
+   before the click.
+2. `frontend/src/pages/TrackedItem.vue` — the Cancel button now calls a
+   `confirmCancel()` handler that gates `item.cancel.submit()` behind a
+   native `confirm()` dialog (no existing Dialog-component pattern in this
+   codebase to reuse, so native `confirm()` per the ladder). Added a new E2E
+   case asserting a dismissed dialog leaves the item `Active` with the
+   button still visible; the existing accept-path case now explicitly
+   accepts the dialog via `page.once('dialog', ...)`.
+- `bench --site renew.local run-tests --app renew_vault` → 26/26 green
+  (unaffected — frontend/E2E-only fix). `yarn build` clean.
+- E2E execution still blocked live in this sandbox: `renew.local` has no
+  DNS entry and no passwordless sudo to add one (same environment gap noted
+  in `6dff094`'s PROGRESS.md entry); `--host-resolver-rules` in
+  `playwright.config.ts` covers the browser's own requests but not
+  Playwright's Node-side `APIRequestContext` used by `auth.setup.ts`.
+  Fixes verified by build + code inspection instead.
+
+**Original status: ⚠️ CHANGES REQUESTED** — one non-blocking but real bug in
+the new E2E test (would fail on first real run), plus one spec-deviation UX
+gap.
+
+### What was checked
+- Diff: `Cancelled` added to `Tracked Item.status` options; `compute_status()`
+  gained `current_status=None` that short-circuits to `Cancelled` before the
+  date branches; `TrackedItem.cancel()` (`@frappe.whitelist()`) sets
+  `status="Cancelled"` and saves; `reminders.run_daily()` now also filters
+  `status != Cancelled` before its send loop; detail page gets a red "Cancel"
+  button (hidden once cancelled) + grey Badge theme.
+- `bench --site renew.local run-tests --app renew_vault` → **26/26 green**,
+  matches the commit's claim.
+- Backend logic live-verified via `bench console`: created a real Tracked
+  Item, called `.cancel()` → `status` became `Cancelled` and persisted; loaded
+  a fresh doc, changed an unrelated field, saved → status stayed `Cancelled`
+  (sticky survives resave, matches spec verification step 2 and the new
+  `test_cancelled_status_survives_resave`).
+- `reminders.py:13` filter + `status.py:16-17` short-circuit both correctly
+  keep a cancelled item untouched by the daily job — confirmed by the new
+  `test_cancelled_item_is_skipped_by_daily_job` (sendmail not called, no
+  Reminder Log row) and independently re-verified live.
+- Permissions: `renew_vault/permissions.py` does not exist yet (RBAC is an
+  explicit Phase 5 non-goal per `specs/04_...md`). `cancel()` is reached via
+  Frappe core's `run_doc_method` (`frappe/handler.py:272`), which does
+  `frappe.get_doc(dt, dn, check_permission=True)` (read) and then
+  `Document.save()` (which itself enforces "write" via the DocType's
+  permission rules — currently System Manager only per
+  `tracked_item.json`). No new permission surface introduced by this slice;
+  consistent with the phase's stated scope.
+- Frontend/backend sync: `Cancelled` is handled in `STATUS_THEME` and the
+  button's `v-if`; no other new fields to sync.
+- Console-only red herring, ruled out: calling `item.cancel()` in
+  `bench console` throws `UnboundLocalError` deep in Frappe core
+  (`frappe/locale.py:52`, `get_locale_value`) while `Document.save_version()`
+  formats a changed `Date` field for the version diff (`Tracked Item` has
+  `track_changes: 1`). Traced this to `frappe.local.lang` being `None` in
+  console context — `bench console` never runs the auth/session flow
+  (`frappe/auth.py:100`, `frappe/sessions.py:337`) that normally sets it, so
+  it stays `None` there but is always populated ("en" or the user's language)
+  before any whitelisted method executes in a real HTTP request. Not a bug in
+  this commit's code; a pre-existing Frappe-core edge case that only shows up
+  in the console REPL. Documenting this so it isn't rediscovered/misfiled as
+  a `cancel()` bug in a future pass.
+
+### Findings
+
+1. **New E2E "Cancel" spec asserts a status the backend won't actually
+   produce** — `e2e/tests/tracked-items.spec.ts:240-273`. The test seeds the
+   item with `expiry_date: isoDaysFromNow(30)` (`:248`) and then asserts
+   `getByText('Active', { exact: true })` is visible (`:265`) before clicking
+   Cancel. `status.py:23` uses an **inclusive** boundary
+   (`expiry_date <= today + expiring_soon_days`), and the site's
+   `RenewVault Settings.expiring_soon_days` is the default `30`. Live-checked
+   via `bench console`: `compute_status(today+30, today, 30)` →
+   `"Expiring Soon"`, not `"Active"`. So this test's first assertion would
+   fail on any real run — it never actually ran (env-blocked, honestly
+   disclosed in the commit/PROGRESS.md), so this was never caught. Every
+   other seed in this same test file deliberately clears the 30-day window
+   (`isoDaysFromNow(365)`, `(200)`, `(100)`, `(10)`) — this new test is the
+   one outlier that lands exactly on the boundary. Fix: change `(30)` to
+   something like `(60)` or `(90)`.
+2. **Cancel has no confirmation, and there's no way back** —
+   `frontend/src/pages/TrackedItem.vue:42-48`. The spec's design section
+   calls for "**Cancel** (confirm)" but the button fires
+   `item.cancel.submit()` directly on click. Because `status` is sticky
+   (`status.py:16-17`) and the field is `read_only: 1` on the DocType (a
+   System Manager can't just fix a misclick from the desk form — it needs a
+   console/API call), a single accidental click permanently silences all
+   reminders for that item until someone with backend access intervenes. Not
+   called out as a deviation in the spec's "As Built" section. Suggest a
+   lightweight confirm (frappe-ui `Dialog` or even a native `confirm()`)
+   before submitting.
+
+---
+
 ## 2026-07-10 (re-review 2) — `f94782c` fix(reminders): skip rows with null expiry_date in status recompute
 
 **Status: ✅ DONE** — no blocking issues. Third independent pass on this same

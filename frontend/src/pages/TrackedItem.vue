@@ -19,6 +19,12 @@ const item = createDocumentResource({
 	whitelistedMethods: { cancel: "cancel" },
 });
 
+function confirmCancel() {
+	if (confirm("Cancel this item? This cannot be undone from here.")) {
+		item.cancel.submit();
+	}
+}
+
 const fields = [
 	{ label: "Document Type", key: "document_type" },
 	{ label: "Vendor", key: "vendor" },
@@ -44,7 +50,7 @@ const fields = [
 				label="Cancel"
 				theme="red"
 				:loading="item.cancel.loading"
-				@click="item.cancel.submit()"
+				@click="confirmCancel"
 			/>
 		</div>
 		<dl class="grid max-w-2xl grid-cols-[10rem_1fr] gap-y-3">
