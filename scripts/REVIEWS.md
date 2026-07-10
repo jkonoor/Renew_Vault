@@ -5,6 +5,58 @@ each iteration and fixes any open (⚠️ CHANGES REQUESTED) findings before new
 
 ---
 
+## 2026-07-10 (re-review) — `44119a0` fix(items): confirm Cancel action and fix E2E boundary bug
+
+**Status: ✅ DONE** — no blocking issues. Both findings from `6dff094`'s review
+are genuinely fixed; verified live, not just by reading the diff.
+
+### What was checked
+- `frontend/src/pages/TrackedItem.vue:22-26,53` — Cancel button now calls
+  `confirmCancel()`, which gates `item.cancel.submit()` behind a native
+  `confirm()`. Matches the spec's "Cancel (confirm)" requirement. No
+  interpolated user data in the dialog message, so no injection surface.
+- `e2e/tests/tracked-items.spec.ts:248` — seed moved from
+  `isoDaysFromNow(30)` to `isoDaysFromNow(90)`. Verified against the live
+  site, not just the code default: `bench --site renew.local execute
+  frappe.db.get_single_value --args "['RenewVault Settings',
+  'expiring_soon_days']"` → `30`. With `status.py:23`'s inclusive boundary
+  (`expiry_date <= today + expiring_soon_days`), 90 days out is safely clear
+  of the 30-day "Expiring Soon" window, so the test's `Active` assertion
+  will actually hold on a real run.
+- New dismiss-path test (`:260-273`) and the accept-path test's explicit
+  `page.once('dialog', (dialog) => dialog.accept())` (`:280`) — both register
+  the dialog handler *before* the triggering click, per Playwright's
+  documented pattern. `playwright.config.ts` has `fullyParallel: false` and
+  `workers: 1`, so the dismiss test (which leaves the item `Active`) reliably
+  runs before the accept test (which needs the same `created[0]` item still
+  `Active` to cancel) — no ordering race.
+- `npx playwright test tracked-items.spec.ts --list` — both new/changed tests
+  are discovered and parse cleanly; no syntax errors in the spec file.
+- `bench --site renew.local run-tests --app renew_vault` → **26/26 green**,
+  matches the commit's claim.
+- `yarn build` (in `frontend/`) → clean, matches the commit's claim.
+- Live E2E execution: independently confirmed the sandbox gap is real, not
+  just asserted. `getent hosts renew.local` fails, `curl http://renew.local`
+  returns no response, `sudo -n true` fails ("a password is required"). Tried
+  a `HOSTALIASES` workaround to resolve `renew.local` without root — glibc's
+  `getaddrinfo()` (used by curl/Node) doesn't honor it, only the legacy
+  `gethostbyname()` path does, so that didn't pan out either. Confirmed the
+  site itself is up and serving (`curl -H "Host: renew.local"
+  http://127.0.0.1:8000` → `200`), so this is purely a DNS-resolution gap in
+  this sandbox, consistent with the same gap already logged against earlier
+  commits in `PROGRESS.md` — not something newly introduced or newly
+  hideable by this change. Build + code inspection + backend tests are a
+  reasonable substitute given the constraint.
+- `specs/04_renewals_actions_dashboard.md` and `PROGRESS.md` — the QA
+  follow-up / progress entries added in this commit accurately describe the
+  fix; no factual drift from what's actually in the diff.
+
+### Findings
+
+None. Both prior findings are resolved and hold up under live verification.
+
+---
+
 ## 2026-07-10 — `6dff094` feat(items): add sticky Cancel action to Tracked Item (Phase 4 slice 1)
 
 **Status: ✅ RESOLVED** — both findings fixed below.

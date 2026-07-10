@@ -127,3 +127,26 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   `APIRequestContext` in `auth.setup.ts` doesn't pick up the config's
   `--host-resolver-rules` chromium flag) — verified by build + code
   inspection instead.
+- 2026-07-10 — Phase 4 slice 2: Renew action. `Renewal History` DocType
+  (immutable, same pattern as `Reminder Log`) + `TrackedItem.renew(new_expiry,
+  attachment=None)` (writes the history row, updates `expiry_date`, saves —
+  status recomputes through the existing `validate()` hook). No
+  `api/actions.py` wrapper — reversing slice 1's plan, since the
+  `frappe-app-dev` skill flags wrapping a doc-scoped whitelisted method as an
+  anti-pattern, and `Document.save()` already enforces the write-permission
+  check. Frontend: a "Renew" button + Dialog (new expiry + optional file
+  attachment) and a new Renewals section (`RenewalHistory.vue`). 2 new
+  backend tests (temp-revert-verified, 28/28 green), 1 new E2E case,
+  `yarn build` clean.
+  **Root-caused the sandbox's long-standing E2E/browser blocker**: it
+  wasn't just missing DNS — `common_site_config.json`'s `default_site:
+  v16.local` pins the bench dev server (ports 8000/8004, started without
+  `--site`) to `v16.local` for every request regardless of `Host` header.
+  `bench --site renew.local serve --port <free-port>` fixes this with no
+  `/etc/hosts` access needed. Used it to browser-verify the Renew flow
+  (screenshots) and ran the full `tracked-items.spec.ts` suite live for the
+  first time in this sandbox: **11/12 passed**. The 1 failure (`Edit Tracked
+  Item > removes a reminder rule from the edit form`) reproduces identically
+  against unmodified `44119a0` (confirmed via `git stash`) — a pre-existing
+  bug, out of scope for this slice, left for a future iteration.
+  Dashboard remains for the next slice.

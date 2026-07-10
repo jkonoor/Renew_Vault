@@ -97,3 +97,51 @@ accordingly; the dashboard reflects reality. Next: lock it down with RBAC + poli
   `status.py`), so it would never have actually rendered `Active`. Fixed by
   seeding 90 days out; added a companion case covering the dialog-dismiss
   path.
+
+## As Built — Slice 2 (Renew action)
+
+- **Renewal History** DocType added (immutable — `before_save`/`on_trash`
+  throw after creation, mirroring `Reminder Log`'s pattern exactly):
+  `tracked_item`, `old_expiry`, `new_expiry`, `renewed_by`, `renewed_on`,
+  `attachment`.
+- `TrackedItem.renew(new_expiry, attachment=None)` — inserts the Renewal
+  History row, then sets `expiry_date` and saves (status recomputes via the
+  existing `validate()` hook, since `current_status` at that point is the
+  pre-renewal status, not `Cancelled`).
+- Deviation from the design: **no `api/actions.py` wrapper**, reversing the
+  plan noted in slice 1. The `frappe-app-dev` skill's API reference
+  explicitly flags "don't wrap a doc-scoped whitelisted method in a
+  standalone API" as an anti-pattern, and `Document.save()` already runs
+  Frappe's standard write-permission check — the same mechanism `cancel()`
+  already relies on. A wrapper would have added a layer with no new
+  behavior.
+- Frontend: a green "Renew" button (hidden once `Cancelled`) opens a Dialog
+  (new expiry date, required + an optional file attachment uploaded via the
+  existing `FileUploader` pattern against the Tracked Item, whose URL is
+  passed straight through as the `attachment` string). A new **Renewals**
+  section (`RenewalHistory.vue`, modeled on `ItemAuditLog.vue`) lists the
+  item's renewal rows; it force-remounts (`:key`) after a successful renew
+  since the list resource has no other reload hook wired to the dialog.
+- 2 new backend tests (temp-revert-verified: both fail with
+  `AttributeError` before the method exists) — 28/28 backend tests green.
+  1 new E2E case, `yarn build` clean.
+- **Sandbox environment finding**: the long-standing "renew.local doesn't
+  resolve, so live/E2E verification is blocked" note in earlier slices had
+  a second, more specific cause beyond DNS — `common_site_config.json`'s
+  `default_site: v16.local` means the bench dev server on ports 8000/8004
+  (started without `--site`) is pinned to `v16.local` for *every* request
+  regardless of the `Host` header, so `renew_vault`'s routes 404 there even
+  with a working `/etc/hosts` entry. Running `bench --site renew.local
+  serve --port <free-port>` pins that process to the right site instead, so
+  hitting `http://127.0.0.1:<port>` directly serves `renew_vault` correctly
+  with no DNS/hosts changes needed at all. Used this to browser-verify the
+  Renew flow (screenshots) and to run the **full** `tracked-items.spec.ts`
+  suite live for the first time in this sandbox (11/12 passed).
+- **Pre-existing bug found, not fixed (out of scope for this slice)**: the
+  1 failing test — `Edit Tracked Item > removes a reminder rule from the
+  edit form` — reproduces identically against the unmodified `44119a0`
+  code (verified via `git stash`), so it predates this slice. The failure
+  screenshot shows a blank page after the edit-form Save navigates back to
+  the detail page. Needs its own investigation in a future iteration.
+- Dashboard (status counts + needs-attention list) remains for the next
+  slice.

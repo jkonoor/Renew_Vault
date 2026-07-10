@@ -1,6 +1,6 @@
 import frappe
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils import add_days, today
+from frappe.utils import add_days, getdate, today
 
 from renew_vault.status import ACTIVE, CANCELLED, EXPIRED, EXPIRING_SOON, compute_status
 
@@ -102,3 +102,41 @@ class TestTrackedItem(FrappeTestCase):
 		saved.notes = "touched"
 		saved.save()
 		self.assertEqual(saved.status, CANCELLED)
+
+	def test_renew_records_history_and_recomputes_status(self):
+		old_expiry = add_days(today(), -10)
+		new_expiry = add_days(today(), 60)
+		item = frappe.get_doc(
+			doctype="Tracked Item",
+			title="Expired Contract",
+			expiry_date=old_expiry,
+		).insert()
+		self.assertEqual(item.status, EXPIRED)
+
+		item.renew(new_expiry)
+
+		self.assertEqual(item.expiry_date, new_expiry)
+		self.assertEqual(item.status, ACTIVE)
+		history = frappe.get_all(
+			"Renewal History",
+			filters={"tracked_item": item.name},
+			fields=["old_expiry", "new_expiry", "renewed_by"],
+		)
+		self.assertEqual(len(history), 1)
+		self.assertEqual(history[0].old_expiry, getdate(old_expiry))
+		self.assertEqual(history[0].new_expiry, getdate(new_expiry))
+		self.assertEqual(history[0].renewed_by, frappe.session.user)
+
+	def test_renewal_history_is_immutable(self):
+		item = frappe.get_doc(
+			doctype="Tracked Item",
+			title="Immutable History Item",
+			expiry_date=add_days(today(), -10),
+		).insert()
+		item.renew(add_days(today(), 60))
+		record = frappe.get_doc(
+			"Renewal History", frappe.get_all("Renewal History", filters={"tracked_item": item.name})[0].name
+		)
+		record.new_expiry = add_days(today(), 90)
+		self.assertRaises(frappe.ValidationError, record.save)
+		self.assertRaises(frappe.ValidationError, record.delete)

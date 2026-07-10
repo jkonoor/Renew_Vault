@@ -15,3 +15,17 @@ class TrackedItem(Document):
 	def cancel(self):
 		self.status = "Cancelled"
 		self.save()
+
+	@frappe.whitelist()
+	def renew(self, new_expiry: str, attachment: str | None = None):
+		frappe.get_doc(
+			doctype="Renewal History",
+			tracked_item=self.name,
+			old_expiry=self.expiry_date,
+			new_expiry=new_expiry,
+			renewed_by=frappe.session.user,
+			renewed_on=frappe.utils.now(),
+			attachment=attachment,
+		).insert()
+		self.expiry_date = new_expiry
+		self.save()

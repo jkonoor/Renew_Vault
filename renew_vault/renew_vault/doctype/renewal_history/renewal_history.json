@@ -1,0 +1,88 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "creation": "2026-07-10 00:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "tracked_item",
+  "old_expiry",
+  "new_expiry",
+  "column_break_renewed",
+  "renewed_by",
+  "renewed_on",
+  "attachment"
+ ],
+ "fields": [
+  {
+   "fieldname": "tracked_item",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Tracked Item",
+   "options": "Tracked Item",
+   "reqd": 1
+  },
+  {
+   "fieldname": "old_expiry",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Old Expiry"
+  },
+  {
+   "fieldname": "new_expiry",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "New Expiry",
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_renewed",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "renewed_by",
+   "fieldtype": "Link",
+   "label": "Renewed By",
+   "options": "User",
+   "reqd": 1
+  },
+  {
+   "fieldname": "renewed_on",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Renewed On",
+   "reqd": 1
+  },
+  {
+   "fieldname": "attachment",
+   "fieldtype": "Attach",
+   "label": "Attachment"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-07-10 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Renew Vault",
+ "name": "Renewal History",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "renewed_on",
+ "sort_order": "DESC",
+ "states": []
+}

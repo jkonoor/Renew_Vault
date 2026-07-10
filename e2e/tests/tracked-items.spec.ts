@@ -288,6 +288,53 @@ test.describe('Cancel Tracked Item', () => {
 	});
 });
 
+test.describe('Renew Tracked Item', () => {
+	const created: string[] = [];
+	const stamp = Date.now();
+	// Avoid "new"/"renew" substrings in the title: a renewed item can never be
+	// deleted (Renewal History is immutable), so this title lives on forever
+	// and would collide with the unrelated "New" button locator elsewhere.
+	const itemTitle = `E2E Extend Expiry ${stamp}`;
+
+	test.beforeAll(async ({ request }) => {
+		created.push(
+			(
+				await createDoc<{ name: string }>(request, DOCTYPE, {
+					title: itemTitle,
+					expiry_date: isoDaysFromNow(-10),
+				})
+			).name,
+		);
+	});
+
+	test.afterAll(async ({ request }) => {
+		for (const name of created) {
+			await deleteDoc(request, DOCTYPE, name).catch(() => {});
+		}
+	});
+
+	test('renews an expired item and records renewal history', async ({
+		page,
+	}) => {
+		await page.goto(`/renew_vault/items/${created[0]}`);
+		await page.waitForLoadState('networkidle');
+
+		await expect(page.getByText('Expired', { exact: true })).toBeVisible();
+		await page.getByRole('button', { name: 'Renew' }).click();
+
+		const dialog = page.getByRole('dialog');
+		await expect(dialog.getByText('Renew Item')).toBeVisible();
+		await dialog.locator('input[type="date"]').fill(isoDaysFromNow(90));
+		await dialog.getByRole('button', { name: 'Renew' }).click();
+
+		await expect(dialog).toBeHidden();
+		await expect(page.getByText('Active', { exact: true })).toBeVisible();
+		await expect(
+			page.getByText(/renewed by Administrator/),
+		).toBeVisible();
+	});
+});
+
 test.describe('Attachments', () => {
 	const created: string[] = [];
 	const stamp = Date.now();
