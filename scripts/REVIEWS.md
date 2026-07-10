@@ -5,6 +5,82 @@ each iteration and fixes any open (⚠️ CHANGES REQUESTED) findings before new
 
 ---
 
+## 2026-07-10 (resolved) — `97df297` feat(items): add Renew action with immutable Renewal History (Phase 4 slice 2)
+
+**Status: ✅ RESOLVED** — fixed in follow-up commit.
+
+**Resolution:** `TrackedItem.renew()` (`tracked_item.py:19-22`) now guards at
+the top with `if self.status == CANCELLED: frappe.throw("Cancelled items
+cannot be renewed")`, reusing the `CANCELLED` constant from `status.py`.
+Added `test_renew_raises_on_cancelled_item`
+(`test_tracked_item.py`) asserting the throw, that `expiry_date`/`status` are
+unchanged, and that no `Renewal History` row is written. Verified it fails
+pre-fix (`AssertionError: ValidationError not raised`) and passes post-fix by
+temp-reverting the guard; full suite green (29/29) afterward. Frontend
+already hid the Renew button for `Cancelled` items
+(`TrackedItem.vue:81`), so no frontend change was needed — this was purely a
+backend enforcement gap for direct API calls.
+
+**Original status: ⚠️ CHANGES REQUESTED** — one correctness bug, confirmed live, that
+breaks the "Cancelled is sticky/terminal" invariant this same phase built in
+slice 1.
+
+### What was checked
+- `bench --site renew.local run-tests --app renew_vault` → **28/28 green**,
+  matches the commit's claim. `yarn build` (in `frontend/`) → clean, matches
+  the commit's claim.
+- `Renewal History` immutability (`renewal_history.py:6-11`) mirrors
+  `Reminder Log` exactly (`before_save` guards on `is_new()`, `on_trash`
+  always throws) — verified `test_renewal_history_is_immutable` fails with
+  `frappe.ValidationError` reverted, passes as committed.
+- `Document.save()`'s standard write-permission check is a legitimate
+  substitute for an `api/actions.py` wrapper here, matching `cancel()`'s
+  existing pattern (`tracked_item.py:14-17`). `Renewal History`'s
+  System-Manager-only `create`/`read` permission matches `Reminder Log`'s
+  identical pattern — consistent with the whole app currently being
+  System-Manager-only (RBAC is an explicit Phase 5 non-goal per
+  `specs/04_renewals_actions_dashboard.md:23`), so this isn't a new gap.
+- Frontend/backend field sync: `RenewalHistory.vue` requests
+  `old_expiry, new_expiry, renewed_by, renewed_on, attachment` — matches the
+  DocType's fields exactly.
+
+### Findings
+
+**1. [Correctness] `TrackedItem.renew()` has no guard against a `Cancelled` item — silently mutates `expiry_date` and writes a misleading, unfixable audit row.**
+- `renew_vault/renew_vault/doctype/tracked_item/tracked_item.py:19-31`
+- Slice 1's whole premise (`specs/04_renewals_actions_dashboard.md:16`,
+  "Cancelling an item sets a sticky `Cancelled` status") is enforced only in
+  `status.py`'s `compute_status` short-circuit and only for the `status`
+  *field*. `renew()` itself never checks `self.status` before inserting a
+  `Renewal History` row and overwriting `expiry_date`. The frontend hides the
+  Renew button once `status === 'Cancelled'`
+  (`frontend/src/pages/TrackedItem.vue:80`), but that's a UI convenience, not
+  an enforcement boundary — the whitelisted method is directly callable.
+- Reproduced live via `bench --site renew.local console`:
+  ```
+  item = insert Tracked Item, expiry -5 days
+  item.cancel()               # status: Cancelled
+  item.renew(+90 days)
+  # → status stays "Cancelled" (sticky logic masks it)
+  # → expiry_date silently changes 2026-07-05 → 2026-10-08
+  # → a Renewal History row IS created recording that "renewal"
+  ```
+  Because `Renewal History` is immutable by design, this bad row can never be
+  corrected or removed — a cancelled item now has a permanent audit entry
+  implying it was renewed while cancelled, and its `expiry_date` no longer
+  matches what `status = Cancelled` implies.
+- No test (backend or E2E) covers this path — `test_renew_records_history_and_recomputes_status`
+  only exercises a non-cancelled item, so nothing in the suite would catch a
+  regression here.
+- Suggested fix: guard at the top of `renew()`, e.g.
+  `if self.status == "Cancelled": frappe.throw("Cancelled items cannot be renewed")`,
+  mirroring the belt-and-braces pattern `reminders.run_daily()` already uses
+  (`status != Cancelled` filter *in addition to* `compute_status`'s
+  short-circuit). Add a regression test asserting `renew()` raises on a
+  cancelled item and that no `Renewal History` row is written.
+
+---
+
 ## 2026-07-10 (re-review) — `44119a0` fix(items): confirm Cancel action and fix E2E boundary bug
 
 **Status: ✅ DONE** — no blocking issues. Both findings from `6dff094`'s review

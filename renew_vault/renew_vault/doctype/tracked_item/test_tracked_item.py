@@ -140,3 +140,19 @@ class TestTrackedItem(FrappeTestCase):
 		record.new_expiry = add_days(today(), 90)
 		self.assertRaises(frappe.ValidationError, record.save)
 		self.assertRaises(frappe.ValidationError, record.delete)
+
+	def test_renew_raises_on_cancelled_item(self):
+		item = frappe.get_doc(
+			doctype="Tracked Item",
+			title="Cancelled Contract",
+			expiry_date=add_days(today(), -5),
+		).insert()
+		item.cancel()
+
+		self.assertRaises(frappe.ValidationError, item.renew, add_days(today(), 90))
+
+		saved = frappe.get_doc("Tracked Item", item.name)
+		self.assertEqual(saved.status, CANCELLED)
+		self.assertEqual(saved.expiry_date, getdate(add_days(today(), -5)))
+		history = frappe.get_all("Renewal History", filters={"tracked_item": item.name})
+		self.assertEqual(len(history), 0)

@@ -1,7 +1,7 @@
 import frappe
 from frappe.model.document import Document
 
-from renew_vault.status import compute_status
+from renew_vault.status import CANCELLED, compute_status
 
 
 class TrackedItem(Document):
@@ -18,6 +18,8 @@ class TrackedItem(Document):
 
 	@frappe.whitelist()
 	def renew(self, new_expiry: str, attachment: str | None = None):
+		if self.status == CANCELLED:
+			frappe.throw("Cancelled items cannot be renewed")
 		frappe.get_doc(
 			doctype="Renewal History",
 			tracked_item=self.name,
