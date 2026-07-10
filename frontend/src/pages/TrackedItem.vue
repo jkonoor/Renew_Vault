@@ -9,12 +9,14 @@ const STATUS_THEME = {
 	Active: "green",
 	"Expiring Soon": "orange",
 	Expired: "red",
+	Cancelled: "gray",
 };
 
 const item = createDocumentResource({
 	doctype: "Tracked Item",
 	name: props.id,
 	auto: true,
+	whitelistedMethods: { cancel: "cancel" },
 });
 
 const fields = [
@@ -37,6 +39,13 @@ const fields = [
 			<h1 class="text-xl font-semibold text-ink-gray-9">{{ item.doc.title }}</h1>
 			<Badge :theme="STATUS_THEME[item.doc.status] || 'gray'">{{ item.doc.status }}</Badge>
 			<Button label="Edit" :route="{ path: `/items/${id}/edit` }" />
+			<Button
+				v-if="item.doc.status !== 'Cancelled'"
+				label="Cancel"
+				theme="red"
+				:loading="item.cancel.loading"
+				@click="item.cancel.submit()"
+			/>
 		</div>
 		<dl class="grid max-w-2xl grid-cols-[10rem_1fr] gap-y-3">
 			<template v-for="field in fields" :key="field.key">

@@ -23,7 +23,7 @@ Read `@scripts/REVIEWS.md`. If any review has an open/unresolved finding:
 ## 1. SOURCE OF TRUTH = PROGRESS.md
 
 Read `PROGRESS.md`. Find the first phase that is not Done, then read its spec in
-`specs/`. If every phase is Done, output `COMPLETE` and stop.
+`specs/`. If every phase is Done, output `<promise>COMPLETE</promise>` and stop.
 
 ## 2. ONE THINNEST SLICE PER ITERATION
 

@@ -42,15 +42,15 @@ $recent_commits
 
 $(cat "$PROMPT_FILE")"
 
-  output="$(claude -p "$prompt" --dangerously-skip-permissions 2>&1 | tee /dev/tty)"
+  output="$(claude -p "$prompt" --dangerously-skip-permissions 2>&1 | tee /dev/stderr)"
 
-  if echo "$output" | grep -qi 'complete'; then
+  if echo "$output" | grep -q '<promise>COMPLETE</promise>'; then
     echo "=== 'COMPLETE' emitted — stopping after iteration $i ==="
     exit 0
   fi
 
   echo "=== ralph iteration $i/$max_iterations: QA ==="
-  claude -p "$qa_prompt" --dangerously-skip-permissions 2>&1 | tee /dev/tty
+  claude -p "$qa_prompt" --dangerously-skip-permissions 2>&1
 done
 
 echo "=== reached max iterations ($max_iterations) without completion ==="

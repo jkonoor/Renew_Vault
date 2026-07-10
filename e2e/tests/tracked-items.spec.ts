@@ -235,6 +235,44 @@ test.describe('Edit Tracked Item', () => {
 	});
 });
 
+test.describe('Cancel Tracked Item', () => {
+	const created: string[] = [];
+	const stamp = Date.now();
+	const itemTitle = `E2E Cancel ${stamp}`;
+
+	test.beforeAll(async ({ request }) => {
+		created.push(
+			(
+				await createDoc<{ name: string }>(request, DOCTYPE, {
+					title: itemTitle,
+					expiry_date: isoDaysFromNow(30),
+				})
+			).name,
+		);
+	});
+
+	test.afterAll(async ({ request }) => {
+		for (const name of created) {
+			await deleteDoc(request, DOCTYPE, name).catch(() => {});
+		}
+	});
+
+	test('cancels an item from the detail page and hides the Cancel button', async ({
+		page,
+	}) => {
+		await page.goto(`/renew_vault/items/${created[0]}`);
+		await page.waitForLoadState('networkidle');
+
+		await expect(page.getByText('Active', { exact: true })).toBeVisible();
+		await page.getByRole('button', { name: 'Cancel' }).click();
+
+		await expect(page.getByText('Cancelled', { exact: true })).toBeVisible();
+		await expect(
+			page.getByRole('button', { name: 'Cancel' }),
+		).toHaveCount(0);
+	});
+});
+
 test.describe('Attachments', () => {
 	const created: string[] = [];
 	const stamp = Date.now();

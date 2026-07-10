@@ -5,6 +5,138 @@ each iteration and fixes any open (⚠️ CHANGES REQUESTED) findings before new
 
 ---
 
+## 2026-07-10 (re-review 2) — `f94782c` fix(reminders): skip rows with null expiry_date in status recompute
+
+**Status: ✅ DONE** — no blocking issues. Third independent pass on this same
+commit; concurs with both entries below.
+
+### What was checked
+- Diff is exactly the 2-line guard added in `_recompute_statuses`
+  (`reminders.py:25-26` in the committed diff — `if not row.expiry_date:
+  continue`), mirroring the pre-existing `if not item.expiry_date: return`
+  guard in `_send_pre_expiry_reminders`, plus the one new test
+  (`test_reminders.py:138-146`).
+- `bench --site renew.local run-tests --app renew_vault` → **26/26 green**
+  (this tree has further uncommitted WIP beyond `1477624`/`f94782c`, e.g.
+  `Cancelled`-status handling and the `RenewVaultSettings` admin UI tests —
+  count differs from the commit's claimed 23/23 for that reason only, not a
+  discrepancy in this diff).
+- **Independently temp-reverted just this commit's 2-line guard** via
+  targeted `Edit` (not `git checkout`, to avoid clobbering the pre-existing
+  uncommitted WIP already sitting in `reminders.py` and `status.py`) and
+  reran `renew_vault.tests.test_reminders`: **7/13 tests failed** with the
+  exact `frappe.exceptions.ValidationError: Expiry Date is required to
+  compute status` raised from `status.py:19`, tripped by a leftover
+  null-`expiry_date` row from an earlier test polluting the shared
+  `frappe.qb` scan in `_recompute_statuses` — i.e. one bad row really does
+  take down the *entire* daily job for every item, not just its own. Restored
+  the guard by re-adding the same two lines, reran → 26/26 green again,
+  `git diff` back to the original untouched WIP-only state (verified via
+  `git status`/`git diff --stat` before and after).
+- **Live-verified the exact scenario** via `bench --site renew.local
+  console`: inserted a real `Tracked Item` with a valid `expiry_date`, nulled
+  it with `frappe.db.set_value` (bypassing `validate()`, simulating a
+  legacy/imported row), ran `run_daily()` with `frappe.sendmail` patched out
+  → completed cleanly with no exception. Cleaned up the row afterward.
+- Confirmed `_recompute_statuses`/`run_daily` remain scheduler-only
+  (`hooks.py`), not whitelisted — no new permission surface, no N+1 (single
+  bulk `frappe.qb` `SELECT`), no new fields — nothing for frontend/backend
+  sync to track.
+- This is a bugfix against an already-closed Phase 3 slice 4, resolving the
+  blocking finding recorded further down for `1477624` — correctly not
+  re-opening `specs/03_reminders_escalation.md` or `PROGRESS.md`, per
+  CLAUDE.md's guidance that phase reconciliation applies to feature slices,
+  not follow-up fixes.
+
+### Findings
+None.
+
+---
+
+## 2026-07-10 (re-review) — `f94782c` fix(reminders): skip rows with null expiry_date in status recompute
+
+**Status: ✅ DONE** — no blocking issues. Independently re-verified; concurs with
+the existing review below for this same commit.
+
+### What was checked (independently, without reading the entry below first)
+- Diff is exactly the 2-line guard in `_recompute_statuses` (`reminders.py:26-27`),
+  mirroring the existing `if not item.expiry_date: return` in
+  `_send_pre_expiry_reminders`, plus one new regression test.
+- `bench --site renew.local run-tests --app renew_vault --module renew_vault.tests.test_reminders`
+  → 13/13 green. Full app suite → 26/26 green (count differs from the commit's
+  claimed 23/23 only because uncommitted WIP in this tree adds further
+  `tracked_item`/`renewvault_settings` tests unrelated to this diff).
+- Temp-removed the guard by direct `Edit` (not `git checkout`, since this tree has
+  pre-existing uncommitted WIP on `reminders.py` that must not be disturbed) and
+  reran: 7/13 tests fail with the exact `ValidationError: Expiry Date is required
+  to compute status` the commit describes, cascading to unrelated tests because
+  the bad row isn't cleaned up before their assertions run. Restored the guard,
+  reran → 13/13 green, `git diff --stat` back to the original 2-line WIP-only diff.
+- Confirmed `_recompute_statuses` is scheduler-only (`hooks.py:153-156`), not
+  whitelisted — no new permission surface. No frontend/spec/PROGRESS.md changes
+  needed for a bugfix against an already-closed slice.
+
+### Findings
+None.
+
+---
+
+## 2026-07-10 — `f94782c` fix(reminders): skip rows with null expiry_date in status recompute
+
+**Status: ✅ DONE** — no blocking issues.
+
+### What was checked
+- `renew_vault/reminders.py:26-27` — `_recompute_statuses` now skips any row
+  with a falsy `expiry_date` before calling `compute_status()`, mirroring the
+  identical guard already in `_send_pre_expiry_reminders` (`reminders.py:35-36`).
+  This is exactly the fix the blocking finding on `1477624` asked for.
+- `bench --site renew.local run-tests --app renew_vault` → **23/23 green**.
+- **Independently temp-reverted the guard** (not just trusting the commit
+  message) and reran the module: `test_recompute_skips_row_with_null_expiry_date_without_crashing`
+  failed as expected, but so did **6 other tests in the same module (7/12
+  errors total)** — because `_recompute_statuses` scans *every* Tracked Item
+  on the site, not just the one row a given test creates, and residual
+  null-`expiry_date` rows from other tests/earlier live-console runs on this
+  shared site tripped the same `ValidationError: Expiry Date is required to
+  compute status` for unrelated tests. This is a stronger confirmation of the
+  original bug than the commit message's single-row repro: on a real site with
+  any legacy/imported bad row, this crash previously wasn't a one-time edge
+  case, it broke the *entire* daily job on every single run, for every item,
+  until that row was fixed. Restored the guard, reran → 12/12 green again,
+  `git diff` clean.
+- **Live-verified the exact original scenario** via `bench console` on
+  `renew.local`: inserted a Tracked Item with a valid `expiry_date`, nulled it
+  via raw `frappe.db.set_value` (bypassing `validate()`, simulating a
+  legacy/imported row), called `run_daily()` directly → completes cleanly
+  (`RUN_DAILY_OK`), no exception. Cleaned up the test row afterward
+  (`force=True` delete).
+- New test (`test_reminders.py:128-136`) correctly asserts the *other* item's
+  reminder still sends/logs, not just that `run_daily()` doesn't raise —
+  guards against a regression that silently no-ops the whole job rather than
+  skipping just the bad row.
+- Spec/`PROGRESS.md`: this is a bugfix against an already-closed Phase 3
+  slice 4 (via a review finding), not a new spec slice — correctly not
+  re-opened in `specs/03_reminders_escalation.md` or `PROGRESS.md`; the
+  commit message's "Resolves the blocking finding..." reference is the
+  right place for this context.
+- Security/permissions: no new surface — `_recompute_statuses` remains
+  scheduler-only, not whitelisted, single bulk `frappe.qb` `SELECT` (no N+1).
+- Frontend/backend sync: N/A, backend-only, no new fields.
+
+### Findings
+None. No blocking or non-blocking issues found in this diff.
+
+### Minor observation (not a finding, no action needed)
+Skipped rows are silently excluded from recompute with no `frappe.log_error`
+trace — consistent with `_send_pre_expiry_reminders`'s existing behavior for
+the same condition, so not a regression or inconsistency introduced by this
+commit. A legacy row with a null `expiry_date` will simply never have its
+status recomputed until someone backfills the date. Worth a `frappe.log_error`
+warning if these rows turn out to be common enough to want visibility into,
+but that's a product decision, not a correctness gap.
+
+---
+
 ## 2026-07-10 — `1477624` feat(reminders): recompute Tracked Item status in daily job (Phase 3 slice 4)
 
 **Status: ✅ RESOLVED** — blocking finding fixed in follow-up commit.

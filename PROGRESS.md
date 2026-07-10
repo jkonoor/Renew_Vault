@@ -8,7 +8,7 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
 | 1 — Tracer bullet (Tracked Item + status + SPA list) | `specs/01_tracer_bullet_tracked_item.md` | ☑ Done |
 | 2 — Full item + masters + CRUD UI | `specs/02_full_item_masters_crud.md` | ☑ Done |
 | 3 — Reminders + escalation (daily job) | `specs/03_reminders_escalation.md` | ☑ Done |
-| 4 — Renewals + actions + dashboard | `specs/04_renewals_actions_dashboard.md` | ☐ Not started |
+| 4 — Renewals + actions + dashboard | `specs/04_renewals_actions_dashboard.md` | ☐ In progress |
 | 5 — RBAC + polish + tests | `specs/05_rbac_polish_tests.md` | ☐ Not started |
 
 ## Log
@@ -100,3 +100,17 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   schema/frontend changes. 1 new test (temp-revert-verified) — 22/22 backend
   tests green. `bench execute` live-verified: a stale `Active` item 3 days
   past expiry recomputed to `Expired`. **Phase 3 complete.**
+- 2026-07-10 — Phase 4 slice 1: Cancel action. `Cancelled` added to `Tracked
+  Item.status` options; `compute_status()` gained a `current_status=None`
+  kwarg that short-circuits sticky `Cancelled`; `TrackedItem.cancel()`
+  (whitelisted doc method) sets it; `reminders.run_daily()` also filters
+  cancelled items out of its item loop. Detail page gets a red "Cancel"
+  button (hidden once cancelled) next to Edit. Skipped `api/actions.py` for
+  this no-argument action — frappe-ui calls the whitelisted doc method
+  directly via `whitelistedMethods`; the wrapper is deferred to the renew
+  slice, which needs a permission check ahead of arguments. 4 new backend
+  tests (26/26 green) + 1 new E2E spec + frontend build all pass. **Live
+  browser/e2e verification blocked in this sandbox**: `renew.local` has no
+  DNS entry here (no root to add one) and `chromium-cli` isn't installed —
+  this is an environment gap, not something the previous "browser-verified"
+  entries above hit. Renewal History, `renew()`, and the dashboard remain.

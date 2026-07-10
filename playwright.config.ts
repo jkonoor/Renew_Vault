@@ -33,6 +33,9 @@ export default defineConfig({
 		screenshot: 'only-on-failure',
 		actionTimeout: 15000,
 		navigationTimeout: 30000,
+		launchOptions: {
+			args: ['--host-resolver-rules=MAP renew.local 127.0.0.1'],
+		},
 	},
 	projects: [
 		{

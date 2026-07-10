@@ -36,6 +36,7 @@ Create specs in `specs/`. Maintain a `PROGRESS.md` file to track progress of 
 - Use standard API as much as possible
 - Reuse. Write as little code as possible.
 - Use Frappe UI, espresso design system for UI styling.
+- For frontend screens/layout, take design inspiration from the sibling wiki app at `../wiki/frontend/src` (pages, components, layouts) — a mature Frappe UI SPA. Mirror its patterns (sidebar + panel layout, list/detail screens, dialogs) rather than inventing new ones.
 - Always write tests, and make sure they work.
 - Build the minimum working app, then iterate towards your goals.
 - Keep the verbosity less in new changes (inline comments, docstrings erc). Explain only what's absolutely needed in inline comments. Actual changes explanation can be part of commit message.

@@ -29,8 +29,11 @@ attention. This is what makes Phase 3's escalation stop.
 - **Renewal History** (immutable) — `tracked_item` (Link, reqd), `old_expiry`
   (Date), `new_expiry` (Date), `renewed_by` (Link → User), `renewed_on`
   (Datetime), `attachment` (Attach). Read-only after create.
-- **Tracked Item** — enable the `Cancelled` value in `status`; `compute_status`
-  already treats it as sticky.
+- **Tracked Item** — enable the `Cancelled` value in `status`. Add a
+  `current_status=None` kwarg to `compute_status` (final signature
+  `compute_status(expiry_date, today, expiring_soon_days=30, current_status=None)`);
+  it short-circuits `Cancelled` (sticky) before the date branches. Backward
+  compatible — existing Phase 1/3 call sites and tests are unaffected.
 
 ### Backend
 - `Tracked Item` doc methods: `renew(new_expiry, attachment=None)` writes a
@@ -61,3 +64,23 @@ attention. This is what makes Phase 3's escalation stop.
 
 Users can renew and cancel; history is recorded; the daily cycle stops
 accordingly; the dashboard reflects reality. Next: lock it down with RBAC + polish.
+
+## As Built — Slice 1 (Cancel action)
+
+- `status.compute_status` gained the `current_status=None` kwarg exactly as
+  designed above; `Tracked Item.validate()` passes its own `self.status`.
+- `TrackedItem.cancel()` is a `@frappe.whitelist()` doc method that sets
+  `status = "Cancelled"` and saves directly — no `api/actions.py` wrapper.
+  Deviation from the design above: frappe-ui's `createDocumentResource`
+  already exposes whitelisted doc methods via `whitelistedMethods`, so the
+  thin API wrapper layer added nothing for this one no-argument action.
+  `api/actions.py` is deferred to the **renew** slice, which does need a
+  permission check ahead of an argument-taking call.
+- `reminders.run_daily()` now filters `status != Cancelled` before sending,
+  in addition to `compute_status`'s sticky short-circuit — belt and braces
+  so a cancelled item is never touched by the loop at all.
+- Frontend: a red "Cancel" button next to "Edit" on the item detail page,
+  hidden once `status === "Cancelled"`; grey Badge theme added for the new
+  status value.
+- Renewal History DocType, `renew()`, and the dashboard are not part of this
+  slice — carried forward to the next iteration.

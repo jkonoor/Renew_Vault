@@ -113,9 +113,11 @@ apps/renew_vault/renew_vault/
 - `doctype/tracked_item/tracked_item.py`: `validate()` recomputes `status` via
   `renew_vault.status.compute_status(...)` and guards `Cancelled` sticky; `renew(...)`
   and `cancel()` are **doc methods** (logic lives on the doc, no service wrapper).
-- `renew_vault/status.py`: pure `compute_status(expiry_date, status, settings) -> str`,
-  reused by controller and daily job. **Leaves a self-check** (`assert`-based `__main__`)
-  covering the four branches + sticky-cancel.
+- `renew_vault/status.py`: pure
+  `compute_status(expiry_date, today, expiring_soon_days=30, current_status=None) -> str`,
+  reused by controller and daily job (scalars only — no `settings`/doc objects).
+  **Leaves a self-check** (`assert`-based `__main__`) covering the three date branches
+  + sticky-cancel.
 
 **Scheduler** (`hooks.py` `scheduler_events["daily"]`) → `renew_vault.reminders.run_daily()`:
 
@@ -187,8 +189,8 @@ Data layer: prefer frappe-ui `createResource`/`createListResource` hitting DocTy
 
 ## Verification
 
-1. **Status unit check**: run `python renewvault/services/status.py` self-check (assert all 4 branches + sticky cancel).
-2. **Reminder engine**: create a Tracked Item with `expiry = today + 7` and a `days_before=7` rule; run `bench --site <site> execute renewvault.renewvault.services.reminders.run_daily`; assert one Reminder Log row + email in the dev mail log; re-run same day → **no** second row (dedup). Set `expiry = today - escalation_interval`; run → escalation row logged.
+1. **Status unit check**: run `python renew_vault/status.py` self-check (assert the 3 date branches + sticky cancel).
+2. **Reminder engine**: create a Tracked Item with `expiry = today + 7` and a `days_before=7` rule; run `bench --site <site> execute renew_vault.reminders.run_daily`; assert one Reminder Log row + email in the dev mail log; re-run same day → **no** second row (dedup). Set `expiry = today - escalation_interval`; run → escalation row logged.
 3. **Permissions**: as a `RenewVault User`, list shows only own/assigned items; as Manager, all.
 4. **SPA end-to-end**: `yarn dev`, drive `/renewvault` via the `run`/browser tools — dashboard counts, list filter, create item, renew (history row appears), cancel (status sticks). One recorded pass with the browser MCP.
 5. `bench --site <site> run-tests --app renew_vault` for the controller/service tests.

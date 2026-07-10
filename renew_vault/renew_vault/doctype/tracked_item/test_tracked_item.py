@@ -2,7 +2,7 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_days, today
 
-from renew_vault.status import ACTIVE, EXPIRED, EXPIRING_SOON, compute_status
+from renew_vault.status import ACTIVE, CANCELLED, EXPIRED, EXPIRING_SOON, compute_status
 
 
 class TestTrackedItem(FrappeTestCase):
@@ -79,3 +79,26 @@ class TestTrackedItem(FrappeTestCase):
 		self.assertEqual(saved.reminder_rules[0].days_before, 30)
 		self.assertEqual(saved.reminder_rules[0].label, "First notice")
 		self.assertEqual(saved.reminder_rules[1].days_before, 7)
+
+	def test_cancel_sets_sticky_status(self):
+		item = frappe.get_doc(
+			doctype="Tracked Item",
+			title="Cancel Me",
+			expiry_date=add_days(today(), 60),
+		).insert()
+		item.cancel()
+		self.assertEqual(item.status, CANCELLED)
+		saved = frappe.get_doc("Tracked Item", item.name)
+		self.assertEqual(saved.status, CANCELLED)
+
+	def test_cancelled_status_survives_resave(self):
+		item = frappe.get_doc(
+			doctype="Tracked Item",
+			title="Cancel Then Resave",
+			expiry_date=add_days(today(), -30),
+		).insert()
+		item.cancel()
+		saved = frappe.get_doc("Tracked Item", item.name)
+		saved.notes = "touched"
+		saved.save()
+		self.assertEqual(saved.status, CANCELLED)
