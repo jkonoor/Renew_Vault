@@ -117,3 +117,10 @@ class TestReminders(FrappeTestCase):
 		sendmail.assert_called_once()
 		logs = frappe.get_all("Reminder Log", filters={"tracked_item": item.name})
 		self.assertEqual(len(logs), 1)
+
+	def test_recomputes_stale_status(self):
+		item = self._make_expired_item(days_expired=1)
+		frappe.db.set_value("Tracked Item", item.name, "status", "Active")
+		with patch("renew_vault.reminders.frappe.sendmail"):
+			run_daily()
+		self.assertEqual(frappe.db.get_value("Tracked Item", item.name, "status"), "Expired")

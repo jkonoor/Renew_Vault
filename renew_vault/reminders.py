@@ -2,17 +2,30 @@ import frappe
 from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
 from frappe.utils import add_days, cint, getdate
 
+from renew_vault.status import compute_status
+
 CHANNEL_EMAIL = "Email"
 
 
 def run_daily():
 	today = getdate()
+	_recompute_statuses(today)
 	for item_name in frappe.get_all("Tracked Item", pluck="name"):
 		try:
 			_send_pre_expiry_reminders(item_name, today)
 			_send_escalation(item_name, today)
 		except Exception:
 			frappe.log_error(title="RenewVault: pre-expiry reminders", message=frappe.get_traceback())
+
+
+def _recompute_statuses(today):
+	expiring_soon_days = cint(frappe.db.get_single_value("RenewVault Settings", "expiring_soon_days")) or 30
+	Item = frappe.qb.DocType("Tracked Item")
+	rows = frappe.qb.from_(Item).select(Item.name, Item.expiry_date, Item.status).run(as_dict=True)
+	for row in rows:
+		new_status = compute_status(row.expiry_date, today, expiring_soon_days)
+		if new_status != row.status:
+			frappe.db.set_value("Tracked Item", row.name, "status", new_status)
 
 
 def _send_pre_expiry_reminders(item_name, today):

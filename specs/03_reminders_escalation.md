@@ -1,7 +1,7 @@
 # Phase 3: Reminders + Escalation Engine
 
 Date: 2026-07-07
-Status: **Draft**
+Status: **Done**
 
 ## Goal
 
@@ -147,3 +147,19 @@ and surfaces in the Audit tab. Next: let users renew/cancel to stop the cycle.
   round-trip via the real SPA, with before/after values restored via a new
   `updateDoc` e2e helper), real-browser screenshot verified. Full suites
   green: 21/21 backend, 10/10 E2E.
+- **Slice 4 (this iteration):** Recompute-status (design step 1) — `run_daily()`
+  now opens with `_recompute_statuses(today)`, a bulk `frappe.qb` read of every
+  Tracked Item's `name`/`expiry_date`/`status`, recomputing via the existing
+  `compute_status()` helper and writing back only rows whose status actually
+  changed (`frappe.db.set_value`, not a full document save, to avoid
+  versioning/hooks overhead on a scheduled job). This was the last open design
+  step — an item that sits untouched (no user save) was drifting from
+  `Active` to `Expiring Soon`/`Expired` in the SPA without anything
+  refreshing its stored `status`, since only `TrackedItem.validate()`
+  recomputed it. Backend-only, no schema/frontend changes. 1 new test
+  (`test_recomputes_stale_status`, temp-revert-verified: fails with
+  `'Active' != 'Expired'` without the fix) — 22/22 backend tests green.
+  Live-verified via `bench execute renew_vault.reminders.run_daily` against a
+  real item whose status was forced stale (`Active`) with an expiry 3 days in
+  the past — recomputed to `Expired` after the run. **Phase 3 complete** — no
+  design steps remain.

@@ -7,7 +7,7 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
 |---|---|---|
 | 1 — Tracer bullet (Tracked Item + status + SPA list) | `specs/01_tracer_bullet_tracked_item.md` | ☑ Done |
 | 2 — Full item + masters + CRUD UI | `specs/02_full_item_masters_crud.md` | ☑ Done |
-| 3 — Reminders + escalation (daily job) | `specs/03_reminders_escalation.md` | ◐ In progress |
+| 3 — Reminders + escalation (daily job) | `specs/03_reminders_escalation.md` | ☑ Done |
 | 4 — Renewals + actions + dashboard | `specs/04_renewals_actions_dashboard.md` | ☐ Not started |
 | 5 — RBAC + polish + tests | `specs/05_rbac_polish_tests.md` | ☐ Not started |
 
@@ -90,3 +90,13 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   directly from `expiry_date` each run rather than trusting the persisted
   `status` field. 4 new backend tests + 1 new E2E case (10 green), real-
   browser screenshot verified. 21/21 backend tests green.
+- 2026-07-10 — Phase 3 slice 4: recompute-status (design step 1) —
+  `reminders.run_daily()` now opens with `_recompute_statuses()`, a bulk
+  `frappe.qb` read of every Tracked Item's name/expiry_date/status,
+  recomputing via `compute_status()` and writing back only changed rows via
+  `frappe.db.set_value` (no full save). Closes the gap where an untouched
+  item's stored `status` drifted from reality since only
+  `TrackedItem.validate()` used to recompute it. Backend-only, no
+  schema/frontend changes. 1 new test (temp-revert-verified) — 22/22 backend
+  tests green. `bench execute` live-verified: a stale `Active` item 3 days
+  past expiry recomputed to `Expired`. **Phase 3 complete.**
