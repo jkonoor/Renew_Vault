@@ -23,6 +23,8 @@ def _recompute_statuses(today):
 	Item = frappe.qb.DocType("Tracked Item")
 	rows = frappe.qb.from_(Item).select(Item.name, Item.expiry_date, Item.status).run(as_dict=True)
 	for row in rows:
+		if not row.expiry_date:
+			continue
 		new_status = compute_status(row.expiry_date, today, expiring_soon_days)
 		if new_status != row.status:
 			frappe.db.set_value("Tracked Item", row.name, "status", new_status)

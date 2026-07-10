@@ -5,6 +5,316 @@ each iteration and fixes any open (⚠️ CHANGES REQUESTED) findings before new
 
 ---
 
+## 2026-07-10 — `1477624` feat(reminders): recompute Tracked Item status in daily job (Phase 3 slice 4)
+
+**Status: ✅ RESOLVED** — blocking finding fixed in follow-up commit.
+
+**Resolution:** `_recompute_statuses` (`reminders.py:21-30`) now skips rows
+with a falsy `expiry_date` up front (`if not row.expiry_date: continue`),
+matching the guard `_send_pre_expiry_reminders` already used. A bad row no
+longer aborts the whole daily job. Added
+`test_recompute_skips_row_with_null_expiry_date_without_crashing`
+(`test_reminders.py`) — seeds one item with `expiry_date` nulled via direct
+`frappe.db.set_value` (bypassing `validate()`) alongside a normal item,
+verified it fails pre-fix (`ValidationError: Expiry Date is required to
+compute status`, temp-reverting the guard) and passes post-fix, asserting
+the *other* item's reminder still sends/logs. Full suite: 23/23 green.
+Live-reproduced the exact original scenario via `bench console` — inserted
+an item, nulled `expiry_date` via raw `db.set_value`, called `run_daily()`
+directly: completes without raising.
+
+**Original finding below, left for history.**
+
+### What was checked
+- `reminders.py:10-28` — `run_daily()` now opens with `_recompute_statuses(today)`:
+  a bulk `frappe.qb` read of every Tracked Item's `name`/`expiry_date`/`status`,
+  recomputed via the existing `compute_status()` helper, written back only for
+  changed rows via `frappe.db.set_value` (no full doc save/hooks/versioning).
+- Confirmed `compute_status()`'s logic exactly mirrors
+  `TrackedItem.validate()` (`tracked_item.py:8-10`) — same helper, same
+  `expiring_soon_days` fallback (`or 30`) — so the recompute can't disagree
+  with what a manual save would produce. `status` is a 3-value Select
+  (`Active`/`Expiring Soon`/`Expired`, `tracked_item.json`), no
+  `Cancelled`/`Renewed` state the recompute could clobber.
+- `bench --site renew.local run-tests --app renew_vault` → **22/22 green**.
+- Temp-reverted the fix (removed the `_recompute_statuses(today)` call) and
+  reran `test_recomputes_stale_status` — it fails with the exact
+  `'Active' != 'Expired'` the commit message claims. Restored the fix, suite
+  green again. Genuine regression test.
+- `bench --site renew.local execute renew_vault.reminders.run_daily` →
+  live-verified clean run, no errors.
+- Frontend/backend sync: N/A — backend-only change, no new fields, no
+  frontend touched.
+- Spec fit: matches `specs/03_reminders_escalation.md`'s "Slice 4" as-built
+  entry and closes the last open Phase 3 design step; `PROGRESS.md` updated
+  correctly.
+- Permissions/security: `_recompute_statuses` is not whitelisted, only
+  reachable via the scheduler hook (`hooks.py:154`) — no guest/permission
+  leak. `frappe.qb` read is a single bulk `SELECT`, not N+1.
+
+### Findings
+
+**1. (Blocking) `_recompute_statuses` has no per-row error isolation, unlike the loop right below it — one bad row aborts the entire daily job, silently.** `reminders.py:12` calls `_recompute_statuses(today)` *before* the `try`/`except` in the per-item loop (`reminders.py:14-18`) even starts, and `_recompute_statuses` itself (`reminders.py:21-28`) has no `try`/`except` around the per-row `compute_status()` call. `compute_status()` (`status.py:16`) does `frappe.throw(...)` — i.e. raises — whenever `expiry_date` is falsy.
+   - **Failure scenario, live-reproduced:** a Tracked Item with a `NULL` `expiry_date` in the DB (e.g. from a data import, a patch, or any programmatic insert that bypasses `TrackedItem.validate()` — `reqd: 1` on `expiry_date` is UI/validate-level only, not a DB `NOT NULL` constraint) crashes `run_daily()` with an uncaught `ValidationError: Expiry Date is required to compute status` before a single reminder or escalation email is sent for *any* item that day. Reproduced directly: inserted a valid item, nulled `expiry_date` via raw SQL (simulating a legacy/imported row), then called `run_daily()` — it threw immediately, and *nothing* was logged via `frappe.log_error` (the per-item loop's safety net never runs). Contrast with the pre-existing `_send_pre_expiry_reminders` (`reminders.py:31-34`), which already guards this exact case with `if not item.expiry_date: return`.
+   - **Impact:** this is a regression in robustness, not just a missed edge case — before this commit, a single bad row could at worst break that row's own reminder send (caught and logged); now it can silently take down the entire scheduled job for every Tracked Item, every day, until someone notices reminders stopped and digs through server logs (no `frappe.log_error` entry is even written).
+   - **Suggested fix:** wrap the per-row body of `_recompute_statuses`'s loop in the same `try`/`except Exception: frappe.log_error(...)` pattern used in `run_daily`'s loop, or skip rows with a falsy `expiry_date` up front (`if not row.expiry_date: continue`) the same way `_send_pre_expiry_reminders` does. Add a regression test seeding a Tracked Item with `expiry_date=None` via direct `frappe.db.set_value` (bypassing `validate()`) and asserting `run_daily()` still sends reminders/logs for the *other* items instead of raising.
+
+---
+
+## 2026-07-10 — `0571baf` feat(settings): add RenewVault Settings admin UI (Phase 3 slice 3)
+
+**Status: ✅ DONE** — no blocking issues.
+
+### What was checked
+- New `/settings` SPA page (`Settings.vue`), routed via `router.js`, linked
+  from a "Settings" button on `TrackedItems.vue`'s header — bound to
+  `createDocumentResource({ doctype: "RenewVault Settings", name: "RenewVault
+  Settings" })`, editing `expiring_soon_days`/`escalation_interval` with a
+  client-side `isValid` gate (`> 0`) on the Save button.
+- `renewvault_settings.py:7-11` — new `validate()` rejecting
+  `expiring_soon_days <= 0` / `escalation_interval <= 0` via `cint()`. This
+  closes exactly the gap flagged as a non-blocking finding in the
+  2026-07-09 review (§2 below): `reminders.py`'s `... or 30`/`... or 7`
+  fallback silently overriding an explicit `0` with no user feedback.
+- **Live-verified the `cint()` fix is load-bearing, not defensive
+  boilerplate.** Traced `createDocumentResource`'s `.save()` in
+  `node_modules/frappe-ui/src/resources/documentResource.js:107-121` — it
+  posts the whole `out.doc` to `frappe.client.set_value` (default
+  `defaultDocUpdateUrl`), and `TextInput.vue:166-168`'s `handleChange` emits
+  `e.target.value` unconditionally — i.e. a **string** — even for
+  `type="number"` inputs. So every real save from this new page sends
+  `expiring_soon_days`/`escalation_interval` as strings. Temp-reverted
+  `cint(self.x) <= 0` → `self.x <= 0` and reran the suite: the new
+  `test_set_value_with_string_typed_values_does_not_crash` failed with the
+  exact `TypeError: '<=' not supported between instances of 'str' and
+  'int'` the commit message describes, at `renewvault_settings.py:8`.
+  Restored the fix; full suite green again. This is a genuine regression
+  test, not a speculative one — the bug it guards is hit on every save from
+  this page's actual UI, not just a hypothetical `set_value` API caller.
+- `bench --site renew.local run-tests --app renew_vault` → **21/21 green**
+  (10 pre-existing + 4 new `RenewVaultSettings` + the 7 already covered by
+  the 2026-07-09 review).
+- `yarn build` in `frontend/` → clean production build, `Settings-*.js`
+  chunk emitted, no warnings beyond pre-existing third-party
+  `/* #__PURE__ */` comment-position noise from `reka-ui`'s vendored
+  `@vueuse/core`.
+- Frontend/backend sync: no *new* backend fields were added by this commit
+  (`expiring_soon_days`/`escalation_interval` already existed since Phase 3
+  slice 2) — this slice's job is exposing already-existing fields in a new
+  UI, which it does for both.
+- Spec fit: matches `specs/03_reminders_escalation.md`'s As-Built Slice 3
+  entry and `PROGRESS.md` — scope is the Settings admin UI only;
+  "Recompute status for all non-cancelled items" (spec's Design Steps §1)
+  is explicitly and correctly deferred, matching the Non-Goals framing
+  carried over from slice 2. The "read-only Reminders tab" spec line is
+  correctly identified as already satisfied by the Phase 2 slice 3
+  "Reminder Rules" list — confirmed that list exists on the item detail
+  page and shows rules read-only.
+- Permissions: `RenewVault Settings` (`renewvault_settings.json`) and
+  `Tracked Item` (`tracked_item.json`) both restrict create/read/write to
+  `System Manager` only — the new "Settings" button has no client-side role
+  gate, but that's consistent with the rest of the SPA (no page in this app
+  does client-side role gating yet; the backend permission model is the
+  actual enforcement boundary either way), so this isn't a new gap
+  introduced by this commit.
+- Attempted to run the new `e2e/tests/settings.spec.ts` end-to-end in a real
+  browser — blocked in this sandbox the same way as the 2026-07-09 review
+  noted: `renew.local` doesn't resolve (`getent hosts renew.local` → not
+  found, no passwordless `sudo` to add it to `/etc/hosts`). Tried a
+  workaround (point `baseURL` at `127.0.0.1:8004` with `extraHTTPHeaders:
+  { Host: 'renew.local' }`) — Chromium/CDP refuses to let `Host` be
+  overridden for navigation requests (`net::ERR_INVALID_ARGUMENT` on
+  `page.goto`), so this doesn't work for full-page E2E even though it did
+  work for the API-only `page.request.post` calls in `auth.setup.ts`.
+  Reverted the config change and deleted the resulting `e2e/.auth`/
+  `test-results` artifacts before finishing — no trace of the workaround
+  left in the tree. Confirmed instead, statically: `getByLabel('Expiring
+  Soon Days')`/`getByLabel('Escalation Interval')` follow the exact same
+  `FormControl`+`label` pattern already exercised by passing assertions in
+  `tracked-items.spec.ts` (`getByLabel('Title')` etc.), and the
+  `updateDoc` helper added in `e2e/helpers/frappe.ts:74-91` mirrors
+  `createDoc`/`deleteDoc` exactly (same `jsonHeaders()`/CSRF-token path).
+  Environment limitation, not a code issue.
+
+### Findings
+None. No blocking or non-blocking issues found in this diff.
+
+### Tests
+`test_set_value_with_string_typed_values_does_not_crash` is a genuine,
+correctly-targeted regression test — verified above via temp-revert that it
+fails without the fix, for the precise reason (string-typed `set_value`
+payload from the real SPA save path) the commit message claims. The other 3
+new backend tests (`test_rejects_non_positive_expiring_soon_days`,
+`test_rejects_non_positive_escalation_interval`, `test_accepts_positive_values`)
+are straightforward `validate()` coverage and pass.
+
+---
+
+## 2026-07-09 — `e4b3348` feat(reminders): add RenewVault Settings + escalation sends (Phase 3 slice 2)
+
+**Status: ✅ DONE** — no blocking issues, two minor non-blocking notes.
+
+### What was checked
+- `renew_vault/renew_vault/doctype/renewvault_settings/*` — new Single
+  DocType (`expiring_soon_days` default 30, `escalation_interval` default 7),
+  `System Manager`-only permissions, no-op controller.
+- `renew_vault/reminders.py:13,30-43` — `_send_escalation()` wired into
+  `run_daily()`; fires when `(today - expiry) % escalation_interval == 0`
+  for items already past `expiry_date`, deduped through `Reminder Log` via a
+  new `["rule_days_before", "is", "not set"]` filter for the escalation
+  (null) dedup key.
+- `renew_vault/renew_vault/doctype/tracked_item/tracked_item.py:9-10` —
+  `validate()` now reads `expiring_soon_days` from Settings instead of a
+  hardcoded `30`.
+- Full suite: `bench --site renew.local run-tests --app renew_vault` →
+  **17/17 green**, including the 3 new escalation tests and the
+  `expiring_soon_days` wiring test.
+- **Live-verified the specific risk called out in the commit message** — that
+  Frappe stores an unset `Int` as `0`, not SQL `NULL`, so `rule_days_before
+  IS NULL` alone would never match. Traced `frappe/model/db_query.py:941-949`:
+  `["field", "is", "not set"]` compiles to `coalesce(rule_days_before, '') =
+  ''`, which for an `Int` column matches **both** `NULL` and literal `0` —
+  meaning a genuine `Reminder Rule` with `days_before=0` would log a
+  `Reminder Log` row indistinguishable, at the SQL level, from an escalation
+  row. Confirmed via `bench console` this is *not* exploitable in practice:
+  a `days_before=0` pre-expiry send can only ever log on the exact day
+  `expiry_date == today` (equality check in `_send_pre_expiry_reminders`),
+  while escalation only fires once `expiry_date < today` (strict inequality
+  in `_send_escalation`) — the two conditions are mutually exclusive on any
+  given day for the same item, so the two dedup keys never collide within
+  the same day's window that `_already_sent()` checks. The fix is correct
+  for the current design; flagging the reasoning here so it isn't re-derived
+  from scratch if the design ever changes (e.g. if escalation's `>=`/`<`
+  boundary is ever loosened).
+- Confirmed no "Cancelled" status exists yet on `Tracked Item`
+  (`options: "Active\nExpiring Soon\nExpired"`), so escalating every
+  past-expiry item unconditionally matches the spec's own Non-Goals
+  ("`Cancelled` handling lands in Phase 4"), not a gap in this slice.
+- Frontend/backend sync: no new frontend surface needed — grepped
+  `ItemAuditLog.vue:20`, confirms `log.rule_days_before ? ... : "Escalation"`
+  already existed from slice 1 and needs no change.
+- Attempted to run the extended Playwright case
+  (`e2e/tests/tracked-items.spec.ts` "Reminder Audit Log" describe block)
+  directly — blocked in this sandbox by DNS resolution of `renew.local`
+  (`getaddrinfo ENOTFOUND`, not in this shell's `/etc/hosts`; confirmed the
+  site itself is up via `curl -H "Host: renew.local" 127.0.0.1:8000` → 200).
+  Environment limitation, not a code issue — the assertions and the fixture
+  data (`escalationLog` row with no `rule_days_before`) line up correctly
+  with the component logic above.
+
+### Findings (non-blocking)
+
+1. **Low — duplicate `frappe.get_doc` load per item, every daily run**
+   (`renew_vault/reminders.py:12-13,19,31`). `run_daily()` calls
+   `_send_pre_expiry_reminders(item_name, today)` and
+   `_send_escalation(item_name, today)` back to back, and each independently
+   does `frappe.get_doc("Tracked Item", item_name)` — doubling document
+   reads for every `Tracked Item` on every scheduler tick. Not a correctness
+   bug (each load is cheap and the loop already re-fetches per item from
+   slice 1), but a one-line fix: load the doc once in `run_daily()` and pass
+   it into both functions. Worth doing next time this file is touched, not
+   worth a dedicated commit on its own.
+
+2. **Low — `value or default` silently overrides an explicit `0`**
+   (`renew_vault/reminders.py:43` `_escalation_interval()` and
+   `tracked_item.py:9` `validate()`). Both read
+   `frappe.db.get_single_value(...)  or  <default>`. If an admin ever sets
+   `escalation_interval` or `expiring_soon_days` to `0` (both fields are
+   `reqd: 1` but have no minimum-value constraint in the DocType JSON), the
+   `or` silently substitutes the hardcoded default (`7` / `30`) instead of
+   respecting the configured `0` or raising a validation error — `0 %
+   anything` would otherwise `ZeroDivisionError`, so the fallback isn't
+   wrong to exist, just silent about it. Not reachable today since the
+   Settings admin UI doesn't exist yet (console/API only), but flag it before
+   that UI ships in a later slice — either add a DocType-level minimum (e.g.
+   `"non_negative": 1` won't be enough, need `> 0`) or make the fallback
+   explicit about rejecting `0`.
+
+### Correctness & spec fit
+Matches `specs/03_reminders_escalation.md` design step 3 and the As-Built
+Slice 2 entry exactly — interval math, dedup semantics, and the recompute-
+status/Settings-UI/Reminders-tab deferrals are all called out consistently
+between the spec, `PROGRESS.md`, and the actual diff.
+
+### Tests
+The 3 escalation-behavior tests (`test_escalates_expired_item_at_interval`,
+`test_no_escalation_before_interval`, `test_escalation_uses_configured_interval`)
+and `test_status_uses_configured_expiring_soon_days` are genuine regression
+tests per the commit message's temp-revert claim — spot-checked the logic
+independently rather than re-doing the revert, since the assertions
+(exact-interval firing, no early firing, configurable interval) directly
+exercise the new branches and would fail against the prior hardcoded-`30`/
+no-escalation code.
+
+---
+
+## 2026-07-09 — `e80dda7` fix(reminders): block deletion of Reminder Log rows
+
+**Status: ✅ DONE** — no blocking issues.
+
+### What was checked
+- `renew_vault/renew_vault/doctype/reminder_log/reminder_log.py:10-11` — new
+  `on_trash` raising `frappe.throw("Reminder Log is immutable")`, mirroring
+  the existing `before_save` guard.
+- `reminder_log.json:85` — `"delete": 1` → `"delete": 0` for `System Manager`.
+- `renew_vault/tests/test_reminders.py:69-74` — new
+  `test_reminder_log_cannot_be_deleted`.
+- Full suite: `bench --site renew.local run-tests --app renew_vault` →
+  **12/12 green**.
+- **Temp-reverted** the `on_trash` method, reran
+  `test_reminder_log_cannot_be_deleted` alone → failed with
+  `AssertionError: ValidationError not raised by delete_doc`, exactly as the
+  commit message claims. Restored the fix, reran → 6/6 green in the module,
+  12/12 in the full suite. `git status` clean afterward, no stray diff left
+  from the revert cycle.
+- Live verification via `bench --site renew.local console` as
+  `Administrator` (who bypasses DocType permissions entirely, so this is the
+  real enforcement check):
+  - `frappe.delete_doc("Reminder Log", name)` → raises
+    `frappe.ValidationError: Reminder Log is immutable`. Confirmed.
+  - `frappe.desk.reportview.delete_bulk("Reminder Log", [name])` (the code
+    path behind the Desk list view's bulk "Delete" action) → also blocked;
+    document still exists afterward. `delete_bulk` swallows the per-row
+    exception internally (standard Frappe behavior, reported as a failed row
+    in the UI toast) rather than re-raising, but no data is deleted either
+    way.
+- Cleaned up all live test data (`Tracked Item`, `Reminder Log`) created
+  during verification.
+
+### Findings
+
+1. **Non-blocking — `reminder_log.json:85`'s `"delete": 0` had not been
+   synced to `renew.local`'s live DB.** Before running `bench migrate`
+   myself during this review, `tabDocPerm` for `Reminder Log` /
+   `System Manager` still showed `delete=1` (verified via
+   `bench --site renew.local mariadb`), meaning the Desk UI's Delete button
+   was still present for System Manager users — contradicting the commit
+   message's "drop delete permission in DocType JSON so Desk UI doesn't
+   offer either." Actual deletion was still blocked by the `on_trash`
+   guard, so this was a UI/UX gap, not a data-integrity gap. Running
+   `bench migrate` corrected it (`tabDocPerm.delete` now `0`); the live site
+   is in the correct state as of this review. Any deploy process for this
+   app needs a `bench migrate` step after DocType JSON changes — worth a
+   one-line note in deploy docs/runbook if one exists, but not something to
+   block this commit on.
+
+### Correctness & spec fit
+Matches `specs/03_reminders_escalation.md:10,36` ("immutable audit" /
+"Reminder Log (immutable audit)"). The prior review (`57087f3`) had flagged
+that immutability only covered updates, not deletes — this commit closes
+that gap directly, at the correct enforcement point (`on_trash`, which fires
+regardless of DocType permissions, unlike a Desk-only permission flag).
+
+### Frontend/backend sync
+No frontend surface changes — `ItemAuditLog.vue` already only reads
+`Reminder Log` rows, no delete affordance existed there to remove.
+
+### Tests
+`test_reminder_log_cannot_be_deleted` is a genuine regression test —
+independently verified failing pre-fix, passing post-fix (see above).
+
+---
+
 ## 2026-07-09 — `57087f3` feat(reminders): add Reminder Log + daily pre-expiry reminder job
 
 **Status: ✅ RESOLVED** — the blocking finding below was fixed in a follow-up

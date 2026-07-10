@@ -124,3 +124,13 @@ class TestReminders(FrappeTestCase):
 		with patch("renew_vault.reminders.frappe.sendmail"):
 			run_daily()
 		self.assertEqual(frappe.db.get_value("Tracked Item", item.name, "status"), "Expired")
+
+	def test_recompute_skips_row_with_null_expiry_date_without_crashing(self):
+		null_expiry_item = self._make_item(days_before=7)
+		frappe.db.set_value("Tracked Item", null_expiry_item.name, "expiry_date", None)
+		other_item = self._make_item(days_before=7)
+		with patch("renew_vault.reminders.frappe.sendmail") as sendmail:
+			run_daily()
+		sendmail.assert_called_once()
+		logs = frappe.get_all("Reminder Log", filters={"tracked_item": other_item.name})
+		self.assertEqual(len(logs), 1)
