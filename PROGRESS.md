@@ -164,3 +164,10 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   errors) via a direct Playwright `chromium` session — `chromium-cli` isn't
   installed in this sandbox. **Phase 4 complete.** Phase 5 (RBAC + polish)
   is next.
+- 2026-07-11 — QA fix: resolved `65cc529`'s review finding
+  (`scripts/REVIEWS.md`) — `get_summary()` (`api/dashboard.py`) had no
+  permission check and leaked all Tracked Item data to any authenticated
+  user. Added `frappe.only_for("System Manager")` guard, matching the
+  doctype's only permission row. New regression test creates a no-role user
+  and asserts `PermissionError`; temp-revert-verified. 31/31 backend tests
+  green.

@@ -5,6 +5,83 @@ each iteration and fixes any open (⚠️ CHANGES REQUESTED) findings before new
 
 ---
 
+## 2026-07-11 — `65cc529` feat(dashboard): add status counts + needs-attention list (Phase 4 slice 3)
+
+**Status: ✅ RESOLVED** — fixed in follow-up commit.
+
+**Resolution:** `get_summary()` (`renew_vault/api/dashboard.py:10`) now opens
+with `frappe.only_for("System Manager")`, matching `Tracked Item`'s only
+permission row. Added `test_get_summary_blocks_user_without_system_manager_role`
+(`test_dashboard.py`) — creates a fresh no-role User, asserts
+`frappe.PermissionError` from `get_summary()`, cleans up via `addCleanup`.
+Verified it fails pre-fix (`AssertionError: PermissionError not raised`) by
+temp-reverting the guard, passes post-fix. Full suite: 31/31 green (also
+cleaned up an unrelated stray `Expired Item` Tracked Item row left over on
+`renew.local` from earlier live-console verification, which was polluting
+escalation-related test assertions by triggering extra `sendmail` calls —
+unrelated to this fix, but blocking a clean full-suite run). No frontend
+change needed — `Dashboard.vue`'s `createResource` already surfaces a
+`PermissionError` the same generic way `renew()`/`cancel()` errors do
+elsewhere in the app.
+
+**Original status: ⚠️ CHANGES REQUESTED** — one blocking security finding.
+
+### What was checked
+- Diff matches the slice scope: `renew_vault/api/dashboard.py::get_summary()`
+  (status-count groupby + Expiring Soon/Expired needs-attention list),
+  `Dashboard.vue` at `/dashboard`, a header "Dashboard" button next to
+  Settings on `TrackedItems.vue`. Matches `specs/04_renewals_actions_dashboard.md`
+  and its "As Built — Slice 3" note; the `/dashboard`-not-`/` deviation is
+  reasonable and honestly documented (root route has served the items list
+  since Phase 1; every existing E2E spec assumes it).
+- `bench --site renew.local run-tests --app renew_vault` → **30/30 green**,
+  matches the commit's claim, including the new baseline-diffed
+  `test_dashboard.py::test_counts_and_needs_attention`.
+- `yarn build` in `frontend/` → clean, no errors/warnings beyond a benign
+  upstream Rollup annotation notice from `reka-ui`'s vendored `@vueuse/core`.
+- Frontend/backend field sync: `Dashboard.vue`'s `CARDS`/`STATUS_THEME` cover
+  all four `status.py` values including `Cancelled` (unlike `TrackedItems.vue`,
+  which is missing a `Cancelled` badge theme — but that's pre-existing,
+  untouched by this diff).
+
+### Findings
+
+**1. [Security, blocking] `get_summary()` has no permission check and leaks all Tracked Item data to any authenticated user, regardless of role.**
+- `renew_vault/api/dashboard.py:9-25` — `get_summary()` is `@frappe.whitelist()`
+  with no `allow_guest`, but also no `has_permission`/role check. It builds
+  counts via a raw `frappe.qb` query and the needs-attention list via
+  `frappe.get_all(...)`, both of which bypass Frappe's per-doctype permission
+  system by design (unlike `frappe.get_list`, which enforces it).
+- `Tracked Item`'s only permission row
+  (`tracked_item.json:125-138`) grants read/write to **System Manager only**
+  — every other read path in this app (list view, detail page, `renew()`/
+  `cancel()` doc methods, which route through Frappe's per-document
+  `has_permission` check) is gated behind that role.
+- Live-verified: created a fresh User with **zero roles** (confirmed
+  `frappe.has_permission("Tracked Item", "read")` → `False` for that user),
+  then called `renew_vault.api.dashboard.get_summary()` as that user — it
+  returned full status counts and the needs-attention list (item names,
+  titles, statuses, expiry dates) for **all 22 Tracked Items on the site**.
+  Any logged-in user — including a portal/Website user with no app access at
+  all — can hit this endpoint and read data they cannot see anywhere else in
+  the product. (Test user cleaned up after verification.)
+- This is not the same gap as the spec's stated Phase 4 non-goal ("RBAC /
+  per-user filtering (Phase 5) — dashboard shows all items for now"). That
+  non-goal is about a *permitted* user not being scoped to their own items;
+  it does not license skipping the permission check entirely for users who
+  currently have **no** read access to the doctype at all. Phase 5 is the
+  right place for owner-based filtering, but a bare role/permission gate on
+  a whitelisted function that returns document contents is a pre-Phase-5
+  baseline, consistent with how `renew()`/`cancel()` already behave here.
+- Suggested fix: gate `get_summary()` on the same permission the rest of the
+  app relies on, e.g. `frappe.only_for("System Manager")` at the top of the
+  function (simplest, matches the doctype's current single-role permission
+  row), or `if not frappe.has_permission("Tracked Item", "read"): frappe.throw(..., frappe.PermissionError)`
+  if per-role nuance is wanted later. Add a regression test asserting a
+  no-role user gets `frappe.PermissionError` from `get_summary()`.
+
+---
+
 ## 2026-07-10 — `95f3a9c` fix(items): block renew() on cancelled Tracked Items
 
 **Status: ✅ DONE** — no blocking issues.

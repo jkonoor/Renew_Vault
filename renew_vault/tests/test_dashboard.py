@@ -36,3 +36,14 @@ class TestDashboard(FrappeTestCase):
 		self.assertIn(expiring_soon.name, needs_attention)
 		self.assertIn(expired.name, needs_attention)
 		self.assertNotIn(active.name, needs_attention)
+
+	def test_get_summary_blocks_user_without_system_manager_role(self):
+		email = f"dashboard-test-{frappe.generate_hash(length=6)}@example.com"
+		user = frappe.get_doc(doctype="User", email=email, first_name="Dashboard Test", send_welcome_email=0).insert(
+			ignore_permissions=True
+		)
+		self.addCleanup(frappe.set_user, "Administrator")
+		self.addCleanup(user.delete, ignore_permissions=True)
+
+		frappe.set_user(email)
+		self.assertRaises(frappe.PermissionError, get_summary)

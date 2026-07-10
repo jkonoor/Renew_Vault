@@ -8,6 +8,7 @@ STATUSES = [ACTIVE, EXPIRING_SOON, EXPIRED, CANCELLED]
 
 @frappe.whitelist()
 def get_summary():
+	frappe.only_for("System Manager")
 	Item = frappe.qb.DocType("Tracked Item")
 	rows = (
 		frappe.qb.from_(Item).select(Item.status, Count(Item.name).as_("count")).groupby(Item.status).run(as_dict=True)
