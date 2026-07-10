@@ -1,6 +1,7 @@
 import frappe
 from frappe.query_builder.functions import Count
 
+from renew_vault.permissions import is_manager
 from renew_vault.status import ACTIVE, CANCELLED, EXPIRED, EXPIRING_SOON
 
 STATUSES = [ACTIVE, EXPIRING_SOON, EXPIRED, CANCELLED]
@@ -8,7 +9,8 @@ STATUSES = [ACTIVE, EXPIRING_SOON, EXPIRED, CANCELLED]
 
 @frappe.whitelist()
 def get_summary():
-	frappe.only_for("System Manager")
+	if not is_manager():
+		frappe.throw("Not permitted", frappe.PermissionError)
 	Item = frappe.qb.DocType("Tracked Item")
 	rows = (
 		frappe.qb.from_(Item).select(Item.status, Count(Item.name).as_("count")).groupby(Item.status).run(as_dict=True)

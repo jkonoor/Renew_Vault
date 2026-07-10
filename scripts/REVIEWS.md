@@ -5,6 +5,160 @@ each iteration and fixes any open (⚠️ CHANGES REQUESTED) findings before new
 
 ---
 
+## 2026-07-11 — `404da6c` feat(rbac): scope Tracked Item visibility to owner/assignee (Phase 5 slice 1)
+
+**Status: ✅ RESOLVED** — finding 1 fixed in follow-up commit; finding 2 left as a tracked, non-blocking observation for later in Phase 5.
+
+**Resolution:** `renew_vault/permissions.py`'s `_is_manager` helper was
+renamed to `is_manager` (public — it's now used cross-module) and
+`get_summary()` (`renew_vault/api/dashboard.py`) now opens with
+`if not is_manager(): frappe.throw("Not permitted", frappe.PermissionError)`
+instead of `frappe.only_for("System Manager")`, so a `RenewVault Manager`-only
+user gets the same 200 a `System Manager` gets, matching the spec's "sees all
+— enforced in list, detail, dashboard" line. Added
+`test_get_summary_allows_renewvault_manager_role`
+(`test_dashboard.py`) — creates a fresh User with only the `RenewVault
+Manager` role, asserts `get_summary()` returns normally (no exception),
+cleans up via `addCleanup`. Verified it fails pre-fix
+(`frappe.exceptions.PermissionError` from the old `only_for` guard, via
+temp-revert) and passes post-fix. Full suite: 34/34 green. Finding 2
+(`desk_access: 1` on the new roles) is a Phase-5-wide product outcome, not
+specific to this commit's diff — left open, to be addressed when Desk
+lockdown is tackled later in the phase.
+
+**Original status: ⚠️ CHANGES REQUESTED** — one non-blocking gap against this slice's own goal; no security or correctness bugs.
+
+### What was checked
+- Diff scope: `renew_vault/permissions.py` (new — `tracked_item_query` /
+  `tracked_item_has_permission`), wired via `hooks.py`'s
+  `permission_query_conditions` / `has_permission` for `Tracked Item`; new
+  `RenewVault User` / `RenewVault Manager` roles shipped as fixtures
+  (`renew_vault/fixtures/role.json`) with matching permission rows on
+  `tracked_item.json`, and a read-only `All`-role row added to
+  `document_type.json` / `vendor.json`. 2 new tests in `test_tracked_item.py`.
+  Matches `specs/05_rbac_polish_tests.md`'s backend design for slice 1 —
+  correctly scoped, no frontend/settings/search work bundled in (that's
+  explicitly deferred, per the commit's own "Next" line and the spec's
+  Non-Goals).
+- **Read `frappe/permissions.py` to confirm the hook contract**, rather than
+  trusting the pattern looks right: `has_controller_permissions` (frappe/permissions.py:481-498)
+  documents that `has_permission` hooks "can only deny permission, they can
+  not explicitly grant" — so `tracked_item_has_permission` returning `True`
+  for an owner/assignee on every `ptype` (including `delete`, which
+  `RenewVault User` doesn't have in the role table) is safe: the hook can't
+  widen what the DocPerm row already restricts. Confirmed
+  `permission_query_conditions` callbacks return a raw SQL fragment with no
+  bind-param support, so `frappe.db.escape(user)` (not `%(user)s`, which the
+  as-built note in `specs/05_rbac_polish_tests.md` calls out as a deliberate
+  deviation from the original draft) is the correct, injection-safe idiom —
+  agreed with the deviation.
+- **Verified live, not just via tests**: `bench --site renew.local migrate`
+  applied the new fixtures/permission rows cleanly (no errors). Via
+  `bench console`, created a real `owner` + `stranger` (both `RenewVault
+  User`) and an item owned by `owner`: `owner` sees it in `get_list` and
+  `has_permission` is `True`; `stranger` does not see it in `get_list`,
+  and a direct `frappe.get_doc(...).save()` as `stranger` raises
+  `frappe.PermissionError` — the doc-level hook blocks direct-name access,
+  not just list scoping. Cleaned up all test data afterward (`git status` /
+  DB re-checked clean).
+- **Temp-revert verified independently** (not trusting the commit's own
+  claim): commented out the `hooks.py` wiring, reran
+  `test_renewvault_user_sees_only_own_and_assigned_items` in isolation →
+  failed (`others_item` unexpectedly visible), confirming the test actually
+  exercises the fix. Restored via `git checkout` — working tree clean.
+- **Full suite, run independently**: `bench --site renew.local run-tests --app renew_vault`
+  → **33/33 green**, matching the commit's claim.
+- JSON fixtures/doctype files (`role.json`, `tracked_item.json`,
+  `document_type.json`, `vendor.json`) all parse as valid JSON.
+
+### Findings
+
+1. **(Non-blocking, spec-fit) `RenewVault Manager` can't see the dashboard it's supposed to.**
+   `renew_vault/api/dashboard.py:11` still gates `get_summary()` on
+   `frappe.only_for("System Manager")` only (from the prior commit,
+   untouched by this one). This slice's own spec section says: *"`RenewVault
+   Manager` (and System Manager) sees all — enforced in list, detail,
+   **dashboard**"* (`specs/05_rbac_polish_tests.md`, Product Outcome).
+   Verified live: a user with only the new `RenewVault Manager` role calling
+   `get_summary()` gets `frappe.PermissionError`. Since this commit is what
+   introduces the `RenewVault Manager` role, and the role's whole point is
+   "sees everything a System Manager sees," this is a real (if small) gap
+   against the slice's stated goal, not just future work — same list/detail
+   surfaces this commit does wire up (via `permissions.py`) correctly include
+   Managers. Suggested fix: `frappe.only_for(("System Manager", "RenewVault
+   Manager"))` (or route through `renew_vault.permissions._is_manager`) in
+   `dashboard.py:11`, plus one test asserting a `RenewVault Manager`-only
+   user gets a 200, not a `PermissionError`.
+2. **(Observation, not a bug) New roles ship with `desk_access: 1`.**
+   `renew_vault/fixtures/role.json` gives both `RenewVault User` and
+   `RenewVault Manager` Desk access, so a user holding only these roles can
+   log into `/app` and browse `Tracked Item` list/report views directly,
+   ahead of the spec's overall Phase 5 outcome ("DocTypes locked from Desk
+   for non-admins; SPA is the only user surface"). Not a security hole —
+   `permission_query_conditions`/`has_permission` are enforced identically
+   in Desk, so scoping still holds — just an incomplete product outcome.
+   Given this is explicitly a multi-slice phase and Desk lockdown isn't in
+   this slice's stated scope, this doesn't block the commit; flagging so it
+   isn't lost track of before Phase 5 is called done.
+
+---
+
+## 2026-07-11 — `acb2ad8` fix(dashboard): gate get_summary() behind System Manager permission
+
+**Status: ✅ DONE** — no blocking issues.
+
+### What was checked
+- Diff scope: one-line guard `frappe.only_for("System Manager")` added to
+  `renew_vault/api/dashboard.py:10::get_summary()`, one new regression test
+  in `test_dashboard.py`, `PROGRESS.md` log entry, and the QA resolution note
+  this commit itself appends to `scripts/REVIEWS.md` for `65cc529`. This is
+  exactly the fix the prior review (`65cc529` entry, above) asked for —
+  correctly scoped, no extra changes bundled in.
+- **Guard correctness, verified live and independently** (not just re-reading
+  the commit's own claims): confirmed `Tracked Item`'s only permission row
+  (`tracked_item.json:125-138`) grants read/write to **System Manager** only
+  — the guard matches it exactly. Confirmed `frappe.only_for` (`frappe/__init__.py:532`)
+  raises `frappe.PermissionError` when the user holds none of the given
+  roles, and short-circuits for `Administrator` — standard framework
+  behaviour, no bypass risk for regular users.
+- **Temp-revert verified independently**: deleted the guard line, ran
+  `test_get_summary_blocks_user_without_system_manager_role` in isolation →
+  failed with `AssertionError: PermissionError not raised by get_summary`
+  (confirming the test actually exercises the guard and isn't a false
+  positive); restored the file via `git checkout` and reran → passes.
+  Working tree left clean (`git status` shows only the pre-existing
+  untracked `.tokensave/` / `node_modules` noise, no stray diff).
+- **Full suite, run independently**: `bench --site renew.local run-tests --app renew_vault`
+  → **31/31 green**, matching the commit's claim.
+- **Swept the rest of the app for the same class of gap**: grepped every
+  `@frappe.whitelist()` in the codebase. `tracked_item.py`'s `renew()`/`cancel()`
+  are bound doc methods — Frappe enforces per-document `has_permission` on
+  those automatically, no gap. `www/renew_vault.py::get_context_for_dev` is
+  pre-existing Frappe SPA boilerplate, gated behind `developer_mode`, allows
+  guest by design, unrelated to Tracked Item data — not a concern. No other
+  unguarded endpoint found.
+- **Stray data cleanup claim, verified**: queried `renew.local` for any
+  `Tracked Item` matching `%Expired Item%` → zero rows; total count is 21
+  (was 22 per the prior review's live-verification note), consistent with
+  one stray row having been removed. This was an out-of-band site-data
+  mutation (not tracked in git), but it's cleanup of QA's own leftover test
+  artifact from a prior live-console session, not product data — fine.
+- **Frontend/backend sync**: no new field was added, so nothing for
+  `Dashboard.vue` to surface. Confirmed `Dashboard.vue` has no explicit
+  `summary.error` handling — on a `PermissionError` the template's
+  `v-if="summary.data"` just leaves the page blank rather than showing a
+  message. This matches the existing pattern elsewhere in the app (no
+  bespoke error UI on `renew()`/`cancel()` either) and isn't something this
+  diff introduced or worsened, so not flagged as a new finding — worth a
+  follow-up polish pass in Phase 5 if a friendlier "not authorized" state is
+  wanted.
+
+### Findings
+
+None. This closes out the blocking finding from the `65cc529` review below.
+
+---
+
 ## 2026-07-11 — `65cc529` feat(dashboard): add status counts + needs-attention list (Phase 4 slice 3)
 
 **Status: ✅ RESOLVED** — fixed in follow-up commit.

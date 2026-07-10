@@ -183,3 +183,11 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   backend tests (temp-revert-verified), 33/33 green. `/settings` gating,
   list search/filter/sort, and RBAC e2e coverage remain for the next
   slice(s).
+- 2026-07-11 — QA fix: resolved `404da6c`'s review finding (`scripts/REVIEWS.md`)
+  before starting the next slice. `get_summary()` (`renew_vault/api/dashboard.py`)
+  now gates on `renew_vault.permissions.is_manager()` (public alias of the
+  RBAC `_is_manager` helper) instead of `frappe.only_for("System Manager")`,
+  so `RenewVault Manager` sees the dashboard too, matching the spec's "sees
+  all — enforced in list, detail, dashboard" line. New regression test
+  asserts a `RenewVault Manager`-only user gets a normal response, not
+  `PermissionError`; temp-revert-verified. 34/34 backend tests green.
