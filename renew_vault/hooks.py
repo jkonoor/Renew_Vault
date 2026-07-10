@@ -126,13 +126,13 @@ app_license = "agpl-3.0"
 # -----------
 # Permissions evaluated in scripted ways
 
-# permission_query_conditions = {
-# 	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
-# }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
+permission_query_conditions = {
+	"Tracked Item": "renew_vault.permissions.tracked_item_query",
+}
+
+has_permission = {
+	"Tracked Item": "renew_vault.permissions.tracked_item_has_permission",
+}
 
 # Document Events
 # ---------------
@@ -249,4 +249,10 @@ scheduler_events = {
 # -------
 website_route_rules = [
 	{"from_route": "/renew_vault/<path:app_path>", "to_route": "renew_vault"},
+]
+
+# Fixtures
+# --------
+fixtures = [
+	{"dt": "Role", "filters": [["name", "in", ["RenewVault User", "RenewVault Manager"]]]},
 ]

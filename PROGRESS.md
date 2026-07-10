@@ -9,7 +9,7 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
 | 2 — Full item + masters + CRUD UI | `specs/02_full_item_masters_crud.md` | ☑ Done |
 | 3 — Reminders + escalation (daily job) | `specs/03_reminders_escalation.md` | ☑ Done |
 | 4 — Renewals + actions + dashboard | `specs/04_renewals_actions_dashboard.md` | ☑ Done |
-| 5 — RBAC + polish + tests | `specs/05_rbac_polish_tests.md` | ☐ Not started |
+| 5 — RBAC + polish + tests | `specs/05_rbac_polish_tests.md` | ☐ In progress |
 
 ## Log
 - 2026-07-07 — Plan/architecture written; roadmap split into 5 phases; specs 01–05 drafted.
@@ -171,3 +171,15 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   doctype's only permission row. New regression test creates a no-role user
   and asserts `PermissionError`; temp-revert-verified. 31/31 backend tests
   green.
+- 2026-07-11 — Phase 5 slice 1: backend RBAC. `renew_vault/permissions.py`
+  (`tracked_item_query`/`tracked_item_has_permission`) + `hooks.py` wiring
+  scope Tracked Item to `owner_person`/`assignee` for everyone except
+  `RenewVault Manager`/`System Manager`. New `RenewVault User`/`RenewVault
+  Manager` roles shipped as fixtures (`renew_vault/fixtures/role.json`),
+  with matching permission rows on `tracked_item.json` and a read-only
+  `All`-role row on `document_type.json`/`vendor.json` so masters stay
+  usable for non-Managers. No frontend changes — the SPA's existing
+  `frappe.client`/REST reads inherit the scoping automatically. 2 new
+  backend tests (temp-revert-verified), 33/33 green. `/settings` gating,
+  list search/filter/sort, and RBAC e2e coverage remain for the next
+  slice(s).

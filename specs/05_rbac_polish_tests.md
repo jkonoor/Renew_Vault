@@ -1,7 +1,7 @@
 # Phase 5: RBAC, Polish, Tests
 
 Date: 2026-07-07
-Status: **Draft**
+Status: **In Progress**
 
 ## Goal
 
@@ -65,3 +65,24 @@ coverage (unit + e2e) that locks all five phases in.
 
 RBAC enforced end to end, Settings gated, list searchable/filterable, UI polished,
 and unit + e2e suites green. RenewVault is feature-complete against the plan.
+
+## As-built (slice 1 — backend RBAC)
+
+- `renew_vault/permissions.py`: `tracked_item_query`/`tracked_item_has_permission`,
+  matching the design — Manager/System Manager get `""`/`True`, everyone else is
+  scoped to `owner_person`/`assignee` (via `frappe.db.escape`, the standard
+  `permission_query_conditions` idiom — not `%(user)s` bind params, which that hook
+  doesn't support).
+- `hooks.py` wires both for `Tracked Item`, plus a `fixtures` entry exporting the two
+  new roles.
+- `Role` fixtures (`renew_vault/fixtures/role.json`) + new permission rows on
+  `tracked_item.json` (`RenewVault Manager`: full CRUD; `RenewVault User`: read/
+  write/create, no delete). `document_type.json`/`vendor.json` gained an `All`-role
+  read row so masters stay usable once a non-Manager loads the SPA.
+  Renewal History / Reminder Log already have no UI mutation path — untouched.
+- No frontend changes this slice — the SPA's list/detail calls already route through
+  the standard REST/`frappe.client` read path, so they inherit the new scoping for
+  free. `/settings` Manager-gating, search/filter/sort, and e2e RBAC coverage are
+  next.
+- 2 new backend tests (temp-revert-verified against the un-wired hooks) — 33/33
+  green.

@@ -141,6 +141,66 @@ class TestTrackedItem(FrappeTestCase):
 		self.assertRaises(frappe.ValidationError, record.save)
 		self.assertRaises(frappe.ValidationError, record.delete)
 
+	def _make_user(self, email, roles):
+		user = frappe.get_doc(
+			doctype="User", email=email, first_name=email.split("@")[0], send_welcome_email=0, roles=[{"role": r} for r in roles]
+		).insert(ignore_permissions=True)
+		self.addCleanup(frappe.set_user, "Administrator")
+		self.addCleanup(user.delete, ignore_permissions=True)
+		return user
+
+	def test_renewvault_user_sees_only_own_and_assigned_items(self):
+		owner = self._make_user(f"rv-owner-{frappe.generate_hash(length=6)}@example.com", ["RenewVault User"])
+		assignee = self._make_user(f"rv-assignee-{frappe.generate_hash(length=6)}@example.com", ["RenewVault User"])
+
+		own_item = frappe.get_doc(
+			doctype="Tracked Item",
+			title="Owned by RV user",
+			expiry_date=add_days(today(), 60),
+			owner_person=owner.name,
+		).insert(ignore_permissions=True)
+		self.addCleanup(own_item.delete, ignore_permissions=True)
+		assigned_item = frappe.get_doc(
+			doctype="Tracked Item",
+			title="Assigned to RV user",
+			expiry_date=add_days(today(), 60),
+			assignee=owner.name,
+		).insert(ignore_permissions=True)
+		self.addCleanup(assigned_item.delete, ignore_permissions=True)
+		others_item = frappe.get_doc(
+			doctype="Tracked Item",
+			title="Someone else's item",
+			expiry_date=add_days(today(), 60),
+			owner_person=assignee.name,
+		).insert(ignore_permissions=True)
+		self.addCleanup(others_item.delete, ignore_permissions=True)
+
+		frappe.set_user(owner.name)
+		visible = {row.name for row in frappe.get_list("Tracked Item")}
+		self.assertIn(own_item.name, visible)
+		self.assertIn(assigned_item.name, visible)
+		self.assertNotIn(others_item.name, visible)
+
+		self.assertTrue(frappe.has_permission("Tracked Item", doc=own_item.name, user=owner.name))
+		self.assertFalse(frappe.has_permission("Tracked Item", doc=others_item.name, user=owner.name))
+
+	def test_renewvault_manager_sees_all_items(self):
+		manager = self._make_user(f"rv-manager-{frappe.generate_hash(length=6)}@example.com", ["RenewVault Manager"])
+		other_user = self._make_user(f"rv-other-{frappe.generate_hash(length=6)}@example.com", ["RenewVault User"])
+
+		others_item = frappe.get_doc(
+			doctype="Tracked Item",
+			title="Not the manager's item",
+			expiry_date=add_days(today(), 60),
+			owner_person=other_user.name,
+		).insert(ignore_permissions=True)
+		self.addCleanup(others_item.delete, ignore_permissions=True)
+
+		frappe.set_user(manager.name)
+		visible = {row.name for row in frappe.get_list("Tracked Item")}
+		self.assertIn(others_item.name, visible)
+		self.assertTrue(frappe.has_permission("Tracked Item", doc=others_item.name, user=manager.name))
+
 	def test_renew_raises_on_cancelled_item(self):
 		item = frappe.get_doc(
 			doctype="Tracked Item",
