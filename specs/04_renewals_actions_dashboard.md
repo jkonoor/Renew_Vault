@@ -145,3 +145,30 @@ accordingly; the dashboard reflects reality. Next: lock it down with RBAC + poli
   the detail page. Needs its own investigation in a future iteration.
 - Dashboard (status counts + needs-attention list) remains for the next
   slice.
+
+## As Built — Slice 3 (Dashboard)
+
+- `renew_vault/api/dashboard.py` — a plain `@frappe.whitelist()` function
+  `get_summary()` (not a doc method, so no `api/actions.py`-style wrapper
+  question applies), aggregating status counts via one `frappe.qb`
+  `groupby` query and listing `Expiring Soon` + `Expired` items
+  (`needs_attention`) via `frappe.get_all`, ordered by `expiry_date`.
+- Deviation from the design: the dashboard lives at **`/dashboard`**, not
+  `/` — the root route has been the Tracked Items list since Phase 1, and
+  every existing page/E2E spec/bookmark assumes that. Repointing `/` would
+  be a routing refactor bundled into a feature slice, not the thinnest
+  tracer bullet. Linked from a new "Dashboard" button on the list header,
+  matching the existing "Settings" button pattern exactly.
+- Frontend: `Dashboard.vue` — five count cards (Total + one per status,
+  reusing the same `STATUS_THEME` Badge colors as the list/detail pages)
+  and a Needs Attention list linking back into each item's detail page.
+- 1 new backend test (`test_dashboard.py`, diffs counts against a baseline
+  `get_summary()` call rather than asserting absolute numbers, since the
+  dev site already carries data from prior manual/E2E verification runs) —
+  30/30 backend tests green. 1 new E2E spec (`dashboard.spec.ts`) — 13/14
+  E2E green (the 1 failure is the pre-existing `removes a reminder rule`
+  bug noted in slice 2, unrelated to this change). `yarn build` clean.
+  Real-browser screenshot verified against the live site (Playwright
+  `chromium`, no console errors) — `chromium-cli` was unavailable in this
+  sandbox, consistent with the environment gaps noted throughout Phase 4.
+  **Phase 4 complete.**

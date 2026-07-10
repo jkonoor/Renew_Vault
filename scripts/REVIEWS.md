@@ -5,6 +5,50 @@ each iteration and fixes any open (⚠️ CHANGES REQUESTED) findings before new
 
 ---
 
+## 2026-07-10 — `95f3a9c` fix(items): block renew() on cancelled Tracked Items
+
+**Status: ✅ DONE** — no blocking issues.
+
+### What was checked
+- Diff is exactly the fix `97df297`'s review asked for: a guard at the top of
+  `TrackedItem.renew()` (`tracked_item.py:19-22`) —
+  `if self.status == CANCELLED: frappe.throw(...)` — reusing the `CANCELLED`
+  constant from `status.py` rather than a string literal, before any
+  `Renewal History` insert or `expiry_date` mutation.
+- `bench --site renew.local run-tests --app renew_vault` → **29/29 green**,
+  matches the commit's claim.
+- Live temp-revert: removed the two guard lines, reran
+  `test_renew_raises_on_cancelled_item` in isolation → fails with
+  `AssertionError: ValidationError not raised by renew`, confirming the test
+  actually exercises the guard and isn't a false positive. Restored the fix,
+  re-ran, confirmed clean `git diff` on the file and 29/29 green again.
+- New test (`test_tracked_item.py:144-158`) asserts all three invariants the
+  bug broke: throw happens, `expiry_date`/`status` are untouched, and no
+  `Renewal History` row is written — good coverage, not just a bare
+  `assertRaises`.
+- Frontend: `TrackedItem.vue:80-92` already hides both Renew and Cancel
+  buttons once `status === 'Cancelled'` (unchanged by this commit, correctly
+  so — this was a backend-only gap for direct API/console calls, not a UI
+  gap).
+- `frappe.throw` defaults to `frappe.ValidationError`, consistent with how
+  the rest of the app signals invalid actions (e.g. `RenewVaultSettings`
+  validation, `Renewal History` immutability guards).
+
+### Findings (non-blocking)
+
+**1. [Process, low] `PROGRESS.md` wasn't updated for this fix.**
+- The prior QA-fix commit (`44119a0`, resolving `6dff094`'s review) got a
+  `PROGRESS.md` entry documenting what was fixed and how it was verified;
+  this one didn't, breaking that precedent and CLAUDE.md's "reconcile the
+  spec and log the progress after each phase" convention. Not a functional
+  issue — `scripts/REVIEWS.md`'s new "resolved" section covers the same
+  ground — but the next implementer scanning `PROGRESS.md` alone for
+  history won't see this fix happened.
+- Suggested fix: append a short entry to `PROGRESS.md` next time, even one
+  line, for consistency with the log's own established pattern.
+
+---
+
 ## 2026-07-10 (resolved) — `97df297` feat(items): add Renew action with immutable Renewal History (Phase 4 slice 2)
 
 **Status: ✅ RESOLVED** — fixed in follow-up commit.

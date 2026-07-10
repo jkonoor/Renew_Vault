@@ -8,7 +8,7 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
 | 1 — Tracer bullet (Tracked Item + status + SPA list) | `specs/01_tracer_bullet_tracked_item.md` | ☑ Done |
 | 2 — Full item + masters + CRUD UI | `specs/02_full_item_masters_crud.md` | ☑ Done |
 | 3 — Reminders + escalation (daily job) | `specs/03_reminders_escalation.md` | ☑ Done |
-| 4 — Renewals + actions + dashboard | `specs/04_renewals_actions_dashboard.md` | ☐ In progress |
+| 4 — Renewals + actions + dashboard | `specs/04_renewals_actions_dashboard.md` | ☑ Done |
 | 5 — RBAC + polish + tests | `specs/05_rbac_polish_tests.md` | ☐ Not started |
 
 ## Log
@@ -150,3 +150,17 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   against unmodified `44119a0` (confirmed via `git stash`) — a pre-existing
   bug, out of scope for this slice, left for a future iteration.
   Dashboard remains for the next slice.
+- 2026-07-10 — Phase 4 slice 3: Dashboard. `renew_vault/api/dashboard.py`'s
+  `get_summary()` (plain whitelisted function, one `frappe.qb` groupby for
+  status counts + `frappe.get_all` for the Expiring Soon/Expired
+  needs-attention list) + `Dashboard.vue` (count cards + needs-attention
+  list), routed at `/dashboard` and linked via a header button next to
+  Settings — deviates from the spec's literal "`/` is the dashboard" since
+  repointing the root route would drag in an unrelated routing refactor.
+  1 new backend test (baseline-diffed, not absolute counts, since the dev
+  site carries prior verification data) — 30/30 green. 1 new E2E spec,
+  13/14 green (1 pre-existing, already-documented failure unrelated to this
+  slice). `yarn build` clean, real-browser screenshot verified (no console
+  errors) via a direct Playwright `chromium` session — `chromium-cli` isn't
+  installed in this sandbox. **Phase 4 complete.** Phase 5 (RBAC + polish)
+  is next.

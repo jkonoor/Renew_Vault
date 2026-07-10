@@ -28,6 +28,11 @@ const routes = [
 		name: "Settings",
 		component: () => import("@/pages/Settings.vue"),
 	},
+	{
+		path: "/dashboard",
+		name: "Dashboard",
+		component: () => import("@/pages/Dashboard.vue"),
+	},
 ];
 
 export default createRouter({
