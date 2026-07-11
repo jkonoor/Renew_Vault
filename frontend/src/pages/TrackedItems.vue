@@ -94,7 +94,7 @@ watch([filterType, filterVendor, filterStatus, filterOwner, filterAssignee], app
 		<div class="mb-4 flex items-center justify-between">
 			<h1 class="text-xl font-semibold text-ink-gray-9">Tracked Items</h1>
 			<div class="flex items-center gap-2">
-				<Button label="Dashboard" :route="{ path: '/dashboard' }" />
+				<Button v-if="isManager" label="Dashboard" :route="{ path: '/dashboard' }" />
 				<Button v-if="isManager" label="Settings" :route="{ path: '/settings' }" />
 				<Button variant="solid" label="New" :route="{ path: '/items/new' }" />
 			</div>

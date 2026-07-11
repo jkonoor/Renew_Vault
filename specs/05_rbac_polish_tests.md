@@ -148,4 +148,26 @@ and unit + e2e suites green. RenewVault is feature-complete against the plan.
   the unmodified branch (confirmed via `git stash`), a pre-existing test-data
   pollution flake from accumulated prior E2E runs, unrelated to this slice.
   Backend suite: 36/36 green (no backend touched this slice).
-- RBAC e2e (multi-user Playwright) coverage remains for the next iteration.
+
+## As-built (slice 4 — dashboard gating)
+- Closed a gap flagged in slice 2's as-built notes: the Dashboard button and
+  page had no frontend gate, even though `get_summary()` already throws
+  `PermissionError` for non-managers — a `RenewVault User` clicking
+  "Dashboard" hit a broken/error page. `TrackedItems.vue`'s "Dashboard"
+  button now only renders `v-if="isManager"` (mirroring the existing
+  "Settings" button); `Dashboard.vue` reuses the same `window.is_manager`
+  boot value (already wired in `www/renew_vault.py` for Settings) to skip
+  the auto-fetch and show a "Only RenewVault Managers can view the
+  dashboard." message for non-managers who navigate to `/dashboard`
+  directly, matching `Settings.vue`'s pattern exactly. No backend or schema
+  changes — reused existing `is_manager()`/boot-payload infrastructure.
+  36/36 backend tests green (unaffected). `yarn build` clean. Live-verified
+  in a real browser via a scratch Playwright script (deleted after use) run
+  against `bench --site renew.local serve --port 8030` (the sandbox's usual
+  DNS workaround): a temporary `RenewVault User` account confirmed the
+  button is hidden and `/dashboard` shows the blocked message, while
+  Administrator (manager) sees the button and full dashboard — screenshots
+  taken, temp account deleted afterward.
+- RBAC e2e (multi-user Playwright) coverage remains for the next iteration —
+  still needs a reusable non-manager test-user fixture wired into the e2e
+  auth setup, which is a bigger prerequisite chunk than this slice.

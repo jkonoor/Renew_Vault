@@ -202,3 +202,26 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   `bench --site renew.local serve --port <free>`, working around the sandbox's
   DNS-less `renew.local` the same way prior iterations did. List search/filter/
   sort and RBAC e2e coverage remain next.
+- 2026-07-11 — Phase 5 slice 3: list search/filter/sort. `TrackedItems.vue`
+  gained a toolbar (debounced title/vendor search + Type/Vendor/Status/Owner/
+  Assignee `type="select"` filters) wired through `createListResource`'s
+  `filters` (AND) + `orFilters` (OR), reusing the existing `useLinkOptions()`
+  composable. No backend changes — filtering routes through the already
+  RBAC-scoped list read path from slice 1. Default sort (`expiry_date asc`)
+  already satisfied "sorted by expiry." 1 new e2e case (temp-revert-verified),
+  36/36 backend tests green, 12/13 e2e green (1 pre-existing unrelated flake).
+  See spec as-built for full detail. QA-reviewed and marked DONE (no
+  blocking findings) in `scripts/REVIEWS.md`.
+- 2026-07-11 — Phase 5 slice 4: dashboard gating. Closed a gap flagged in
+  slice 2's as-built notes — the Dashboard button/page had no frontend gate
+  even though `get_summary()` already rejects non-managers server-side, so a
+  `RenewVault User` clicking "Dashboard" hit a broken/error page.
+  `TrackedItems.vue`'s Dashboard button now gated `v-if="isManager"`
+  (mirroring Settings); `Dashboard.vue` shows a blocked message for
+  non-managers, reusing the existing `window.is_manager` boot value. No
+  backend/schema changes. 36/36 backend tests green (unaffected), `yarn
+  build` clean, live-verified in a real browser (scratch Playwright script,
+  temp `RenewVault User` account, both deleted after use) — manager sees
+  the dashboard, non-manager sees neither the button nor the page content.
+  RBAC e2e (multi-user Playwright) coverage — needing a reusable
+  non-manager test-user fixture — remains the last open item in Phase 5.
