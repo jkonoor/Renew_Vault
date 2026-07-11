@@ -1,6 +1,8 @@
 import frappe
 from frappe.utils import get_system_timezone
 
+from renew_vault.permissions import is_manager
+
 no_cache = 1
 
 
@@ -26,5 +28,6 @@ def get_boot():
 			"site_name": frappe.local.site,
 			"read_only_mode": frappe.flags.read_only,
 			"system_timezone": get_system_timezone(),
+			"is_manager": is_manager(),
 		}
 	)

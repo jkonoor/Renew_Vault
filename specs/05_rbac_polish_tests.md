@@ -86,3 +86,31 @@ and unit + e2e suites green. RenewVault is feature-complete against the plan.
   next.
 - 2 new backend tests (temp-revert-verified against the un-wired hooks) — 33/33
   green.
+
+## As-built (slice 2 — Settings gating)
+
+- Backend: `renewvault_settings.json` gained a `RenewVault Manager` permission row
+  (mirroring `System Manager`) — previously that role had no row at all, so a
+  `RenewVault Manager` couldn't open Settings even though the product outcome says
+  "only Managers can edit." `RenewVault User` still has no row, so it stays blocked
+  by the standard DocType permission system — no new check needed for that side.
+- `www/renew_vault.py`'s `get_boot()` gained an `is_manager` key (reusing
+  `permissions.is_manager()`), which the Jinja boot loop turns into
+  `window.is_manager` on both the built page and the dev server (`jinjaBootData`
+  in `vite.config.js` already fetches boot for `yarn dev` too).
+- Frontend: `Settings.vue` reads `window.is_manager` — non-managers see "Only
+  RenewVault Managers can view or edit these settings" instead of the form, and
+  the `createDocumentResource` call isn't even fired for them (`auto: isManager`),
+  avoiding a doomed-to-403 request. `TrackedItems.vue` hides the "Settings" nav
+  button for non-managers. Dashboard button is not yet gated the same way — same
+  class of gap, left for a follow-up since this slice is scoped to Settings.
+- Tests: `test_renewvault_manager_can_write_settings` /
+  `test_renewvault_user_cannot_write_settings` in
+  `test_renewvault_settings.py` (temp-revert-verified: manager test fails with
+  `PermissionError` without the new permission row). 36/36 backend tests green.
+  Live-verified in a real browser (Administrator = manager sees/uses Settings;
+  a real `RenewVault User` account sees the button hidden and the blocked message
+  when navigating directly) — screenshots taken, sandbox's DNS-less `renew.local`
+  worked around via `bench --site renew.local serve --port <free>` as in prior
+  iterations, since `chromium-cli` still isn't installed here.
+- List search/filter/sort and RBAC e2e (multi-user Playwright) coverage remain.

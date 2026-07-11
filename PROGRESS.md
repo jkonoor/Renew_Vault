@@ -191,3 +191,14 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   all — enforced in list, detail, dashboard" line. New regression test
   asserts a `RenewVault Manager`-only user gets a normal response, not
   `PermissionError`; temp-revert-verified. 34/34 backend tests green.
+- 2026-07-11 — Phase 5 slice 2: `/settings` Manager-gating. `renewvault_settings.json`
+  gained a `RenewVault Manager` permission row (it had none — that role couldn't
+  open Settings at all before this). `www/renew_vault.py`'s boot payload gained
+  `is_manager` (reusing `permissions.is_manager()`); `Settings.vue` shows a
+  blocked message and skips fetching the doc for non-managers, `TrackedItems.vue`
+  hides the Settings nav button for them. 2 new backend tests
+  (temp-revert-verified), 36/36 green. Live-verified in a real browser as both
+  Administrator and a real `RenewVault User` account (screenshots) via
+  `bench --site renew.local serve --port <free>`, working around the sandbox's
+  DNS-less `renew.local` the same way prior iterations did. List search/filter/
+  sort and RBAC e2e coverage remain next.

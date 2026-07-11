@@ -37,3 +37,31 @@ class TestRenewVaultSettings(FrappeTestCase):
 		saved = frappe.get_single("RenewVault Settings")
 		self.assertEqual(saved.expiring_soon_days, 45)
 		self.assertEqual(saved.escalation_interval, 3)
+
+	def _make_user(self, role):
+		email = f"settings-test-{frappe.generate_hash(length=6)}@example.com"
+		user = frappe.get_doc(
+			doctype="User",
+			email=email,
+			first_name="Settings Test",
+			send_welcome_email=0,
+			roles=[{"role": role}],
+		).insert(ignore_permissions=True)
+		self.addCleanup(frappe.set_user, "Administrator")
+		self.addCleanup(user.delete, ignore_permissions=True)
+		return user
+
+	def test_renewvault_user_cannot_write_settings(self):
+		user = self._make_user("RenewVault User")
+		frappe.set_user(user.name)
+		settings = frappe.get_single("RenewVault Settings")
+		settings.expiring_soon_days = 45
+		self.assertRaises(frappe.PermissionError, settings.save)
+
+	def test_renewvault_manager_can_write_settings(self):
+		user = self._make_user("RenewVault Manager")
+		frappe.set_user(user.name)
+		settings = frappe.get_single("RenewVault Settings")
+		settings.expiring_soon_days = 45
+		settings.save()
+		self.assertEqual(frappe.get_single("RenewVault Settings").expiring_soon_days, 45)
