@@ -71,6 +71,28 @@ test.describe('Tracked Items list', () => {
 		).toBeVisible();
 	});
 
+	test('filters the list by search text and by status', async ({ page }) => {
+		await page.goto('/renew_vault');
+		await page.waitForLoadState('networkidle');
+
+		const search = page.getByPlaceholder('Search title or vendor...');
+		await search.fill(activeTitle);
+		await expect(page.locator('button', { hasText: activeTitle })).toBeVisible();
+		await expect(
+			page.locator('button', { hasText: expiringTitle }),
+		).toHaveCount(0);
+		await search.fill('');
+
+		await page
+			.locator('[data-slot="trigger"]', { hasText: 'All Statuses' })
+			.click();
+		await page.getByRole('option', { name: 'Expiring Soon' }).click();
+		await expect(
+			page.locator('button', { hasText: expiringTitle }),
+		).toBeVisible();
+		await expect(page.locator('button', { hasText: activeTitle })).toHaveCount(0);
+	});
+
 	test('opens the detail page from a list row', async ({ page }) => {
 		await page.goto('/renew_vault');
 		await page.waitForLoadState('networkidle');

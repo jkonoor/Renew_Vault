@@ -114,3 +114,38 @@ and unit + e2e suites green. RenewVault is feature-complete against the plan.
   worked around via `bench --site renew.local serve --port <free>` as in prior
   iterations, since `chromium-cli` still isn't installed here.
 - List search/filter/sort and RBAC e2e (multi-user Playwright) coverage remain.
+
+## As-built (slice 3 — list search/filter/sort)
+
+- `TrackedItems.vue`: a toolbar row of `FormControl`s above the `ListView` —
+  free-text search (title/vendor, debounced 300ms, matches wiki's
+  `SpaceList.vue` `orFilters` pattern) plus five `type="select"` filters
+  (Document Type, Vendor, Status, Owner, Assignee). Owner/Assignee/Type/Vendor
+  options come from `useLinkOptions()` (already used by `NewTrackedItem.vue`/
+  `EditTrackedItem.vue`, reused as-is) with a distinct "All ..." option
+  prepended per field so two empty selects aren't visually indistinguishable.
+  Status options are the doctype's 4 fixed values, hardcoded (no master list
+  to query). Any active filter/search updates `items` via `update({filters,
+  orFilters, start: 0})` + `reload()` — filters AND together, search ORs
+  across title/vendor, matching frappe's standard list-filter semantics.
+  Sort was already `expiry_date asc` by default from the tracer-bullet slice —
+  no new sort UI needed to satisfy "sorted by expiry."
+- No backend changes — filtering/search route through the existing
+  `frappe.client.get_list` read path already scoped by Phase 5 slice 1's RBAC
+  hooks, so a `RenewVault User` filtering the list still only ever sees their
+  own/assigned rows.
+- Browser-verified end-to-end against `renew.local` (via the site's dedicated
+  `bench --site renew.local serve --port 8020` process, since `renew.local`
+  still doesn't resolve via DNS in this sandbox and the multi-tenant port 8004
+  process 404s on the SPA's website route): search narrows results, "No Data"
+  on no match, Status filter narrows to matching rows only, resetting to "All"
+  restores the full list. Screenshots taken.
+- New Playwright case `filters the list by search text and by status` in
+  `e2e/tests/tracked-items.spec.ts` (temp-revert-verified: fails with
+  `TimeoutError` waiting on the search box without the toolbar). Full
+  `tracked-items.spec.ts` suite: 12/13 green — the one failure
+  (`removes a reminder rule from the edit form`) reproduces identically on
+  the unmodified branch (confirmed via `git stash`), a pre-existing test-data
+  pollution flake from accumulated prior E2E runs, unrelated to this slice.
+  Backend suite: 36/36 green (no backend touched this slice).
+- RBAC e2e (multi-user Playwright) coverage remains for the next iteration.
