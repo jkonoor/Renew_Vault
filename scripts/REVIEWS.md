@@ -5,6 +5,259 @@ each iteration and fixes any open (⚠️ CHANGES REQUESTED) findings before new
 
 ---
 
+## 2026-07-11 — `1c48fb4` fix(dashboard): gate Dashboard button/page to RenewVault Managers (Phase 5 slice 4)
+
+**Status: ✅ DONE** — no blocking issues.
+
+### What was checked
+- **Spec fit**: closes the gap `specs/05_rbac_polish_tests.md`'s slice-2
+  as-built notes explicitly flagged ("Dashboard button is not yet gated the
+  same way — left for a follow-up"). `get_summary()`
+  (`renew_vault/api/dashboard.py:11`) already calls `is_manager()` and
+  `frappe.throw(..., frappe.PermissionError)`; before this commit
+  `Dashboard.vue` fired that request unconditionally (`auto: true`) and
+  gated the *entire* page (including the back-link) behind
+  `v-if="summary.data"` — a non-manager clicking "Dashboard" got a blank
+  page with no data and no explanation, since `summary.data` never
+  populates after a 403.
+- **Fix matches the established pattern exactly**: `Dashboard.vue` now
+  mirrors `Settings.vue`'s existing gate 1:1 — `const isManager =
+  window.is_manager` (boot value already wired for Settings in slice 2,
+  `renew_vault/www/renew_vault.py`), `auto: isManager` so the doomed
+  request never fires, and a `v-if="!isManager"` blocked-message branch vs
+  `v-else-if="summary.data"` for the real content.
+  `TrackedItems.vue:97` gates the "Dashboard" nav button `v-if="isManager"`,
+  identical to the pre-existing "Settings" button on the next line. No new
+  pattern invented, no backend/schema change needed or made.
+- **Backend suite, run independently**: `bench --site renew.local
+  run-tests --app renew_vault` → **36/36 green**, matching the commit
+  message (unaffected, as expected — no backend files touched).
+- **Frontend build, run independently**: `yarn build` → clean, no errors
+  from either changed `.vue` file.
+- **Defense in depth confirmed**: even if the frontend gate were somehow
+  bypassed, `get_summary()` independently enforces `is_manager()`
+  server-side and raises `frappe.PermissionError` — verified still covered
+  by `test_dashboard.py`'s
+  `test_get_summary_blocks_user_without_system_manager_role` (passing in
+  the 36/36 run). The frontend change is a UX fix (no more dead-end broken
+  page), not the security boundary.
+- **RBAC e2e gap is honestly disclosed, not silently dropped**: the commit
+  message and spec as-built both call out that multi-user Playwright
+  coverage for this gate still doesn't exist (needs a reusable non-manager
+  e2e fixture) — consistent with slice 2/3's same disclosed gap, not a
+  regression introduced here.
+- **Frontend/backend sync**: no new backend fields this slice — N/A.
+- `PROGRESS.md`/spec reconciliation: slice 3's missing log entry was
+  backfilled and slice 4's as-built added — matches what actually shipped.
+
+### Non-blocking observation
+- Live browser verification (temp `RenewVault User` account via scratch
+  Playwright, screenshots) is described in the commit/spec but the script
+  itself was deleted per session convention, so it isn't independently
+  re-run here — the claim is corroborated instead by: the code being a
+  byte-for-byte mirror of `Settings.vue`'s already-proven gate, the
+  passing backend permission test, and a clean build. Low risk given the
+  pattern reuse, but the still-missing automated RBAC e2e fixture (called
+  out above) is the right next step to make this self-verifying instead of
+  relying on manual/scratch checks each time.
+
+---
+
+## 2026-07-11 — `26eab9b` feat(items): add search/filter toolbar to Tracked Items list (Phase 5 slice 3)
+
+**Status: ✅ DONE** — no blocking issues.
+
+### What was checked
+- Diff scope matches spec `specs/05_rbac_polish_tests.md`'s slice-3 goal
+  ("list supports search (title/vendor) + filters (type/status/owner/
+  assignee/vendor), sorted by expiry"): `TrackedItems.vue` gained a toolbar
+  (debounced text search + 5 `type="select"` filters), wired via
+  `createListResource`'s `filters` (AND) + `orFilters` (OR). No backend
+  changes. Spec/`PROGRESS.md` reconciled with an as-built section.
+- **Verified `update()`/`reload()` semantics directly against `frappe-ui`
+  source** (`frontend/node_modules/frappe-ui/src/resources/listResource.js`):
+  `update()` is a plain `Object.assign` (no fetch), `reload()` is what calls
+  `out.list.fetch()` — the `applyFilters()` pattern of `update({...}); reload()`
+  is correct, not a redundant/racy double-fetch.
+- **Backend suite, run independently**: `bench --site renew.local run-tests
+  --app renew_vault` → **36/36 green**, matching the commit's claim.
+- **E2E suite, run independently** against the site's dedicated
+  `--port 8020` process (via `BASE_URL=http://localhost:8020`, which serves
+  the site without needing a `renew.local` DNS entry): **12/13 green**, same
+  single pre-existing failure (`removes a reminder rule from the edit form`)
+  the commit documents.
+- **Temp-revert verified independently** (not just trusting the commit
+  message): reverted `TrackedItems.vue` to its pre-commit version, rebuilt,
+  reran only the new test — failed with `TimeoutError` waiting on the search
+  placeholder, exactly as claimed. Restored and rebuilt clean, `git status`
+  confirmed no stray diff.
+- **Manually exercised the 3 filter dimensions the new e2e case doesn't
+  cover** (Type, Vendor, Owner) via a scratch Playwright script (deleted
+  after use, not committed): selecting a value sends the expected
+  `frappe.client.get_list` payload (e.g.
+  `{"filters":{"document_type":"..."},"or_filters":[]}`) and narrows results
+  correctly. Confirms the filters actually work end-to-end, not just that
+  the dropdowns render.
+- **RBAC still holds through filters**: `filters` (AND) + `or_filters` (OR)
+  are ANDed together by Frappe's list-query builder, and
+  `permission_query_conditions` is ANDed on top of the whole thing at the
+  framework level — this is standard `frappe.client.get_list` behavior, not
+  something a frontend-only change can bypass, so a `RenewVault User` who
+  picks another user's name in the Owner/Assignee filter still can't see
+  rows outside their own scope. (`tracked_item_query`'s own scoping is
+  already covered by slice-1's unit tests; no `RenewVault User` fixture
+  account exists on this dev site to re-exercise live, so this is a
+  framework-behavior argument rather than a fresh live test — flagging the
+  reasoning rather than asserting it as directly observed.)
+- **Frontend/backend sync**: no new backend fields this slice — the toolbar
+  only reads existing `Document Type`/`Vendor`/`User` link data via the
+  already-shared `useLinkOptions()` composable, reused as-is.
+- **Frontend build**: `yarn build` clean, no errors from the changed files.
+
+### Non-blocking observation
+- New automated (e2e) coverage only exercises 2 of the 6 filter dimensions
+  the toolbar ships (search text + Status). Type/Vendor/Owner/Assignee were
+  verified live in this review (see above) but have no regression test —
+  a future change that breaks, say, the Vendor filter's field-name wiring
+  wouldn't be caught by CI. Per CLAUDE.md's "every new frontend feature adds
+  or extends a spec that drives it through the real SPA," worth extending
+  `tracked-items.spec.ts`'s new case (or adding one) to cover at least one
+  more dimension (e.g. Type or Vendor) in the next pass. Not blocking since
+  the feature demonstrably works and the gap doesn't touch RBAC-sensitive
+  code paths.
+
+---
+
+## 2026-07-11 — `e3fc9f3` feat(settings): gate RenewVault Settings to Managers (Phase 5 slice 2)
+
+**Status: ✅ DONE** — no blocking issues.
+
+### What was checked
+- Diff scope matches spec `specs/05_rbac_polish_tests.md`'s slice-2 goal
+  ("Only Managers can edit RenewVault Settings"): new `RenewVault Manager`
+  permission row on `renewvault_settings.json`, `is_manager` boot flag in
+  `www/renew_vault.py` (reusing the existing `permissions.is_manager()` —
+  no new role-check logic invented), `Settings.vue` gating, `TrackedItems.vue`
+  nav-button hiding, two new backend tests, spec/`PROGRESS.md` reconciled.
+- **Backend permission row is the real fix, not a UI-only patch**: before this
+  commit `RenewVault Settings` had a permission row only for `System Manager`,
+  so a `RenewVault Manager` user got a hard `PermissionError` on save with no
+  UI row to catch it. The new row is the root fix; the frontend changes are
+  UX polish on top (blocked message + no doomed fetch), not the actual guard.
+  `RenewVault User` still has zero rows → blocked by the standard DocType
+  permission system, exactly as intended.
+- **Temp-revert verified independently**: pulled the permission row out of
+  `renewvault_settings.json` via script, ran `bench --site renew.local migrate`,
+  reran the settings test module → `test_renewvault_manager_can_write_settings`
+  failed with `frappe.exceptions.PermissionError`, confirming the test
+  actually exercises the new row. Restored the row, migrated again, reran →
+  green.
+- **Full suite, run independently**: `bench --site renew.local run-tests --app renew_vault`
+  → **36/36 green**, matching the commit's claim.
+- **Frontend/backend sync** (per CLAUDE.md convention): `is_manager` is a new
+  field surfaced from the backend boot payload — both consuming components
+  (`Settings.vue`, `TrackedItems.vue`) read `window.is_manager` correctly; no
+  drift.
+- **Frontend build**: `yarn build` in `frontend/` completes clean, no errors
+  from the two changed `.vue` files; build output is gitignored, working tree
+  stayed clean after the build.
+- **Test hygiene**: the new `_make_user` helper's `addCleanup` ordering
+  (LIFO — `user.delete()` runs *before* `frappe.set_user("Administrator")`,
+  so the user deletes itself while still logged in as itself) looked
+  suspicious at first read, but a `bench console` check post-suite confirms no
+  leftover `settings-test-*` User docs — works fine in practice with
+  `ignore_permissions=True`.
+- Confirmed no read-side leak: `get_boot()` only adds a boolean flag, never
+  the settings doc content itself.
+
+### Non-blocking observation (already disclosed by the commit, out of scope for this slice)
+- `frontend/src/pages/TrackedItems.vue:35` — the **`Dashboard`** nav button is
+  still unconditionally rendered for every role (only `Settings` got the new
+  `v-if="isManager"` this commit). `renew_vault/api/dashboard.py::get_summary()`
+  is Manager-gated on the backend (`is_manager()` → `PermissionError`), so a
+  `RenewVault User` who clicks **Dashboard** hits a silent failure:
+  `Dashboard.vue`'s `v-if="summary.data"` never becomes true and there's no
+  error state shown — the page just renders blank with no feedback. Same
+  class of gap this commit just fixed for Settings. The commit message
+  explicitly calls this out as left for later, and the spec's slice-2 scope
+  is Settings only, so this doesn't block the current change — flagging so
+  it isn't lost before the next RBAC-polish iteration.
+
+---
+
+## 2026-07-11 — `77823e2` fix(rbac): let RenewVault Manager see the dashboard
+
+**Status: ✅ DONE** — no blocking issues.
+
+### What was checked
+- Diff scope: `renew_vault/permissions.py` (`_is_manager` → public `is_manager`,
+  now imported cross-module), `renew_vault/api/dashboard.py::get_summary()`
+  switched from `frappe.only_for("System Manager")` to
+  `if not is_manager(): frappe.throw(..., frappe.PermissionError)`, one new
+  regression test, `PROGRESS.md` log entry, and the resolution note this
+  commit appends to this file for the `404da6c` review. Correctly scoped —
+  fixes exactly finding 1 from that review, leaves finding 2 (`desk_access`)
+  open as stated, no extra changes bundled in.
+- **Root-cause check, not just symptom-patched**: grepped every caller of the
+  old `_is_manager` — only `permissions.py`'s own two functions
+  (`tracked_item_query`, `tracked_item_has_permission`) used it before this
+  commit; `dashboard.py` had its own separate `only_for` check, which is
+  exactly the inconsistency that caused the bug. The rename to a public
+  `is_manager()` and reuse in `dashboard.py` is the right shared fix — new
+  callers (if any show up later) route through one definition of "manager"
+  instead of re-implementing the role check. Confirmed no leftover
+  `_is_manager` references anywhere in the app (rename is complete).
+- **Temp-revert verified independently**: checked out the pre-fix
+  `dashboard.py`/`permissions.py` from `HEAD~1`, ran
+  `test_get_summary_allows_renewvault_manager_role` in isolation → failed
+  with `frappe.exceptions.PermissionError` (roles=('System Manager',)),
+  confirming the test actually exercises the bug. Restored the fix via
+  `git checkout HEAD --`, reran → passes, working tree clean.
+- **Full suite, run independently**: `bench --site renew.local run-tests --app renew_vault`
+  → **34/34 green**, matching the commit's claim.
+- **Verified live beyond the checked-in test**: via `bench console`, created a
+  real user holding only the **`RenewVault User`** role (the actual
+  non-manager role real users get in this app — the existing test suite only
+  covers a zero-role account) and called `get_summary()` directly:
+  `is_manager()` correctly returns `False` and the call raises
+  `frappe.PermissionError`, so the fix doesn't accidentally widen access
+  beyond managers. Cleaned up the test user afterward (`frappe.db.exists`
+  confirms removal).
+- **Spec fit**: matches `specs/05_rbac_polish_tests.md`'s "`RenewVault
+  Manager` (and System Manager) sees all — enforced in list, detail, and
+  dashboard" line; list/detail were already correct from `404da6c`, this
+  closes the dashboard gap.
+- **Frontend/backend sync**: no new field, no `frontend/**` changes in this
+  diff. Checked `frontend/src/router.js` and `Dashboard.vue` for any
+  role-based show/hide logic gating the dashboard route/nav — none exists,
+  so there's nothing on the frontend that needed updating to match this
+  backend permission change.
+- **Security**: `frappe.throw("Not permitted", frappe.PermissionError)`
+  leaks no sensitive info; `is_manager()` short-circuits for `Administrator`
+  and otherwise checks `frappe.get_roles(user)` against a fixed set — no
+  injection surface, no behavior change for non-manager roles other than the
+  intended one (System Manager behavior unchanged, RenewVault Manager now
+  also allowed).
+
+### Findings
+
+None blocking. Two minor, non-blocking observations for whenever this file
+is next touched (not worth a follow-up commit on their own):
+1. `test_get_summary_blocks_user_without_system_manager_role`
+   (`renew_vault/tests/test_dashboard.py:40`) tests a zero-role account, not
+   the realistic non-manager case (`RenewVault User`). Verified live above
+   that `RenewVault User` is correctly blocked, so this is a test-coverage
+   gap, not a bug — worth adding a `RenewVault User` case (and renaming the
+   test off the now-inaccurate "system manager role" wording) next time this
+   file changes.
+2. `test_get_summary_allows_renewvault_manager_role`'s assertion
+   (`test_dashboard.py:66`) only checks `"counts" in summary`, not that the
+   counts reflect actual data. Sufficient to prove the `PermissionError` is
+   gone (the actual bug), but a stronger assertion would also guard against
+   a future regression that returns a malformed/empty payload silently.
+
+---
+
 ## 2026-07-11 — `404da6c` feat(rbac): scope Tracked Item visibility to owner/assignee (Phase 5 slice 1)
 
 **Status: ✅ RESOLVED** — finding 1 fixed in follow-up commit; finding 2 left as a tracked, non-blocking observation for later in Phase 5.

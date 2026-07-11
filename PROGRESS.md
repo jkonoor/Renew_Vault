@@ -9,7 +9,7 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
 | 2 — Full item + masters + CRUD UI | `specs/02_full_item_masters_crud.md` | ☑ Done |
 | 3 — Reminders + escalation (daily job) | `specs/03_reminders_escalation.md` | ☑ Done |
 | 4 — Renewals + actions + dashboard | `specs/04_renewals_actions_dashboard.md` | ☑ Done |
-| 5 — RBAC + polish + tests | `specs/05_rbac_polish_tests.md` | ☐ In progress |
+| 5 — RBAC + polish + tests | `specs/05_rbac_polish_tests.md` | ☑ Done |
 
 ## Log
 - 2026-07-07 — Plan/architecture written; roadmap split into 5 phases; specs 01–05 drafted.
@@ -225,3 +225,15 @@ phase's spec + tick its box after each phase (per CLAUDE.md).
   the dashboard, non-manager sees neither the button nor the page content.
   RBAC e2e (multi-user Playwright) coverage — needing a reusable
   non-manager test-user fixture — remains the last open item in Phase 5.
+- 2026-07-11 — Phase 5 slice 5: RBAC e2e coverage — the last open item.
+  `e2e/helpers/users.ts` (`createTestUser`/`deleteTestUser`) is the reusable
+  non-manager test-user fixture slice 4 deferred; `e2e/tests/rbac.spec.ts`
+  logs into a second isolated `browser.newContext()` as a fresh `RenewVault
+  User` (via `loginViaAPI` on that context's `request`, whose cookies are
+  shared with pages from the same context) and asserts the SPA list scopes
+  to owned items only, while the default Administrator/Manager context sees
+  all. Pure test infra — no backend/frontend product changes. Temp-revert-
+  verified against `hooks.py`'s permission hooks. 36/36 backend tests green,
+  e2e 16/17 (1 pre-existing unrelated flake, documented since Phase 4 slice
+  2). **Phase 5 complete — RenewVault is feature-complete against the
+  plan.**

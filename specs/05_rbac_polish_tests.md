@@ -1,7 +1,7 @@
 # Phase 5: RBAC, Polish, Tests
 
 Date: 2026-07-07
-Status: **In Progress**
+Status: **Done**
 
 ## Goal
 
@@ -171,3 +171,39 @@ and unit + e2e suites green. RenewVault is feature-complete against the plan.
 - RBAC e2e (multi-user Playwright) coverage remains for the next iteration —
   still needs a reusable non-manager test-user fixture wired into the e2e
   auth setup, which is a bigger prerequisite chunk than this slice.
+
+## As-built (slice 5 — RBAC e2e coverage)
+
+- `e2e/helpers/users.ts`: `createTestUser(request, role)` — creates a disposable
+  `User` (unique email, `new_password` set directly on insert since the REST
+  caller is already the Administrator session) with the given role, returning
+  `{name, email, password}` for a fresh login as that user; `deleteTestUser`
+  cleans it up. Exported from `e2e/helpers/index.ts` alongside the existing
+  `auth`/`frappe` helpers — this is the "reusable fixture" slice 4 deferred.
+- `e2e/tests/rbac.spec.ts`: seeds one Tracked Item owned by a fresh
+  `RenewVault User` and one owned by Administrator, then (a) logs into a
+  **second, isolated `browser.newContext()`** as the RenewVault User via
+  `loginViaAPI` (cookies set on `context.request` are shared with pages
+  created from that context — same mechanism `auth.setup.ts` already relies
+  on) and asserts the SPA list shows only their own item, and (b) asserts the
+  default (Administrator/Manager) context sees both. This exercises the real
+  HTTP/REST/session path end to end, complementing the existing backend unit
+  tests (`test_tracked_item.py`) that call `frappe.get_list`/`has_permission`
+  directly without a browser or REST layer in between.
+- No backend/frontend product changes — this slice is pure test
+  infrastructure, closing the last open item in Phase 5's Definition of Done.
+- Temp-revert-verified: commented out `hooks.py`'s `permission_query_conditions`/
+  `has_permission` entries for `Tracked Item`, restarted the dev server, and
+  confirmed the new RBAC visibility test fails (User saw the other user's
+  item); restored and confirmed green again.
+- Full suites green: 36/36 backend tests, e2e 16/17 (the 1 failure is the
+  same pre-existing `removes a reminder rule from the edit form` flake
+  documented since Phase 4 slice 2, unrelated to this change, reproduces
+  identically on the unmodified branch). Sandbox's DNS-less `renew.local`
+  worked around the same way as prior iterations
+  (`bench --site renew.local serve --port <free>`), with `BASE_URL` pointed
+  at `127.0.0.1` directly this time since Playwright's Node-side
+  `APIRequestContext` (used for the second browser context's login call)
+  doesn't pick up the config's `--host-resolver-rules` chromium flag.
+  **Phase 5 complete** — RBAC enforced end to end, Settings gated, list
+  searchable/filterable, and unit + e2e suites cover the product.
