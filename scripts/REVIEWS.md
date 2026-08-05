@@ -5,6 +5,65 @@ each iteration and fixes any open (⚠️ CHANGES REQUESTED) findings before new
 
 ---
 
+## 2026-07-11 — `3d3ce7b` test(e2e): add multi-user RBAC visibility coverage (Phase 5 slice 5)
+
+**Status: ✅ DONE** — no blocking issues.
+
+### What was checked
+- **Scope**: pure test infrastructure, zero backend/frontend product diff —
+  `e2e/helpers/users.ts` (`createTestUser`/`deleteTestUser`), `e2e/tests/rbac.spec.ts`,
+  `e2e/helpers/index.ts` re-export, `PROGRESS.md`/spec reconciliation. Matches
+  `specs/05_rbac_polish_tests.md`'s last open item exactly — a reusable
+  non-manager e2e fixture, called out as deferred in slice 4's as-built notes.
+- **Ran the new spec live**, not just trusted the commit message: against the
+  site's dedicated `--port 8005` process (`BASE_URL=http://127.0.0.1:8005`),
+  both new `rbac.spec.ts` cases pass — the `RenewVault User` context sees only
+  its own item, the Administrator/Manager context sees both.
+- **Ran the full backend suite independently**: `bench --site renew.local
+  run-tests --app renew_vault` → **36/36 green**, matching the commit's claim.
+- **Ran the full e2e suite independently**: **16/17**, with the *same single*
+  pre-existing failure the commit documents (`removes a reminder rule from the
+  edit form`, `tracked-items.spec.ts:246` — a `getByText('No reminder rules
+  yet.')` timeout unrelated to RBAC/this diff). No new failures introduced.
+- **Verified cleanup actually happens**: post-run `bench console` check —
+  `frappe.db.count("User", {"email": ["like", "e2e-renewvault-user-%"]})` and
+  the equivalent for `Tracked Item` titled `E2E RBAC%` both return `0`. No
+  leaked test users or items left on the site.
+- **Traced the cross-context auth mechanism** (`e2e/helpers/auth.ts`'s
+  `loginViaAPI` + a second `browser.newContext()`) against how the rest of the
+  suite authenticates: `userContext.request` does the login POST and
+  `userContext.newPage()` shares that context's cookies, which is the same
+  cookie-sharing Playwright already relies on for `auth.setup.ts`'s primary
+  session — not a novel/unverified pattern. `createDoc`/`deleteDoc` calls in
+  `beforeAll`/`afterAll` correctly stay on the *default* `request` fixture
+  (Administrator session + its cached CSRF token from `auth.setup.ts`), never
+  on `userContext.request` — avoids a CSRF-token/session mismatch that would
+  otherwise occur since Frappe's CSRF token is bound to the session that
+  issued it.
+- **Backend permission wiring this test exercises** (`hooks.py:129-135`'s
+  `permission_query_conditions`/`has_permission` → `renew_vault/permissions.py`)
+  is unchanged by this commit — already independently verified via
+  temp-revert in the `77823e2`/`404da6c` reviews below. Re-deriving that here
+  would be redundant; this commit only adds a second, higher-fidelity (real
+  HTTP/session) test around the same already-proven mechanism.
+- **Fixture correctness**: `createTestUser` assigns the `RenewVault User` role
+  (a fixture role, confirmed present in `renew_vault/fixtures/role.json`),
+  sets `new_password` directly and `send_welcome_email: 0` (no test-triggered
+  emails), and the live run above confirms the resulting credentials actually
+  log in and scope correctly — not just that the User doc gets created.
+- **Frontend/backend sync**: N/A — no new backend fields this slice.
+
+### Non-blocking observation
+- `npx tsc --noEmit -p e2e/tsconfig.json` reports one pre-existing type error
+  in `e2e/helpers/frappe.ts:33` (`string | null` not assignable to `string`,
+  in `getCsrfToken()`). This file is untouched by this commit (predates it),
+  so it's out of scope here, but flagging since it's the first time this
+  review has run a typecheck over `e2e/` — worth a one-line fix (`|| ''`
+  already exists two lines below as the fallback path; the cached branch at
+  line 33 just needs the same coercion) whenever `frappe.ts` is next touched.
+
+---
+
 ## 2026-07-11 — `1c48fb4` fix(dashboard): gate Dashboard button/page to RenewVault Managers (Phase 5 slice 4)
 
 **Status: ✅ DONE** — no blocking issues.
